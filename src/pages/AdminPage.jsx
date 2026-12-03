@@ -28,6 +28,7 @@ export default function AdminPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+  const [debugAuth, setDebugAuth] = useState(null);
   const [adminTab, setAdminTab] = useState('shops'); // 'shops' | 'requests'
   const [shops, setShops] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -82,12 +83,18 @@ export default function AdminPage() {
 
   useEffect(() => {
     async function init() {
-      const { user, profile } = await getCurrentUserAndProfile();
+      const { user, profile, profileError } = await getCurrentUserAndProfile();
       if (!user) {
         navigate('/login?next=/admin', { replace: true });
         return;
       }
       if (profile?.role !== 'super_admin') {
+        setDebugAuth({
+          email: user.email,
+          id: user.id,
+          role: profile?.role || 'no profile row',
+          error: profileError?.message || '',
+        });
         setAuthorized(false);
         setLoading(false);
         return;
@@ -226,9 +233,28 @@ export default function AdminPage() {
         <div className="max-w-sm bg-white rounded-3xl border border-stone-200 p-6 space-y-3">
           <ShieldAlert className="w-8 h-8 text-rose-600 mx-auto" />
           <h1 className="font-bold text-base text-stone-900">صلاحية Super Admin مطلوبة</h1>
-          <Link to="/login" className="inline-block px-4 py-2 rounded-xl bg-emerald-950 text-white text-xs font-bold">
-            تسجيل الدخول
-          </Link>
+          {debugAuth && (
+            <div className="text-[11px] text-stone-500 bg-stone-50 rounded-xl p-2.5 text-left font-mono break-all space-y-0.5" dir="ltr">
+              <div>email: {debugAuth.email}</div>
+              <div>id: {debugAuth.id}</div>
+              <div>role: {debugAuth.role}</div>
+              {debugAuth.error && <div className="text-rose-600">err: {debugAuth.error}</div>}
+            </div>
+          )}
+          <div className="flex gap-2 justify-center">
+            <Link to="/login" className="px-4 py-2 rounded-xl bg-emerald-950 text-white text-xs font-bold">
+              تسجيل الدخول
+            </Link>
+            <button
+              onClick={async () => {
+                await supabase.auth.signOut();
+                navigate('/login');
+              }}
+              className="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold"
+            >
+              تسجيل الخروج
+            </button>
+          </div>
         </div>
       </div>
     );

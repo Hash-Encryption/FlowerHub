@@ -15,13 +15,13 @@ export async function getCurrentUserAndProfile() {
   } = await supabase.auth.getUser();
   if (userError || !user) return { user: null, profile: null };
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .maybeSingle();
 
-  return { user, profile };
+  return { user, profile, profileError };
 }
 
 export async function uploadShopAsset(shopId, folder, file) {
