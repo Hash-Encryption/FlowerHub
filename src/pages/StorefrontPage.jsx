@@ -112,7 +112,7 @@ export default function StorefrontPage() {
       shopNameEn: shop.name_en || shop.name_ar,
       taglineAr: shop.city ? `تنسيق أزهار طبيعية فاخرة • ${shop.city}` : 'تنسيق أزهار طبيعية فاخرة',
       taglineEn: shop.city ? `Luxury artisanal blooms • ${shop.city}` : 'Luxury artisanal blooms',
-      phone: (shop.whatsapp || shop.whatsapp_number || '').replace(/\D/g, ''),
+      phone: (shop.whatsapp || shop.whatsapp_number || shop.phone || '').replace(/\D/g, ''),
       status: shop.is_paused ? 'busy_60m' : 'open_20m',
       theme: shop.theme || 'botanical',
       heroStyle: shop.hero_style || 'qlub',

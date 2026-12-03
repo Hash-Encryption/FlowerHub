@@ -112,19 +112,25 @@ export default function AdminPage() {
     setCreating(true);
     try {
       const cleanSlug = newShop.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
-      const { data: created, error } = await supabase
-        .from('shops')
-        .insert({
-          name_ar: newShop.name_ar.trim(),
-          name_en: newShop.name_en.trim() || newShop.name_ar.trim(),
-          slug: cleanSlug,
-          city: newShop.city.trim(),
-          whatsapp: newShop.whatsapp.trim(),
-          theme: newShop.theme,
-          status: 'demo',
-        })
-        .select()
-        .single();
+      const basePayload = {
+        name_ar: newShop.name_ar.trim(),
+        name_en: newShop.name_en.trim() || newShop.name_ar.trim(),
+        slug: cleanSlug,
+        city: newShop.city.trim(),
+        theme: newShop.theme,
+        status: 'demo',
+      };
+      const phoneVal = newShop.whatsapp.trim();
+      let created = null;
+      let error = null;
+
+      for (const col of ['whatsapp', 'whatsapp_number', 'phone', null]) {
+        const payload = col ? { ...basePayload, [col]: phoneVal } : basePayload;
+        const res = await supabase.from('shops').insert(payload).select().single();
+        created = res.data;
+        error = res.error;
+        if (!error || !error.message?.includes('schema cache')) break;
+      }
 
       if (error) throw error;
 
@@ -406,7 +412,7 @@ export default function AdminPage() {
                       {shop.name_ar} <span className="text-stone-400 font-mono text-xs">/{shop.slug}</span>
                     </div>
                     <div className="text-xs text-stone-500">
-                      {shop.city || '—'} • {shop.whatsapp || 'بدون واتساب'} •{' '}
+                      {shop.city || '—'} • {shop.whatsapp || shop.whatsapp_number || shop.phone || 'بدون واتساب'} •{' '}
                       {shop.owner_id ? '✅ مرتبط بمالك' : '⏳ بدون مالك'}
                     </div>
                   </div>

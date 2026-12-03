@@ -104,7 +104,7 @@ export default function OwnerPage() {
         name_ar: shopData.name_ar || '',
         name_en: shopData.name_en || '',
         city: shopData.city || '',
-        whatsapp: shopData.whatsapp || '',
+        whatsapp: shopData.whatsapp ?? shopData.whatsapp_number ?? shopData.phone ?? '',
         logo_url: shopData.logo_url || '',
         theme: shopData.theme || 'botanical',
         hero_style: shopData.hero_style || 'qlub',
@@ -155,7 +155,20 @@ export default function OwnerPage() {
     if (!shop) return;
     setSaving(true);
     try {
-      const updates = { ...storeForm, ...extraFields };
+      const { whatsapp: waVal, ...restForm } = storeForm;
+      const phoneCol =
+        'whatsapp' in shop
+          ? 'whatsapp'
+          : 'whatsapp_number' in shop
+            ? 'whatsapp_number'
+            : 'phone' in shop
+              ? 'phone'
+              : null;
+      const updates = {
+        ...restForm,
+        ...(phoneCol ? { [phoneCol]: waVal } : {}),
+        ...extraFields,
+      };
       const { data, error } = await supabase
         .from('shops')
         .update(updates)
