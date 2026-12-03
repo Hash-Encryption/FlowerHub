@@ -1,0 +1,380 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Loader2,
+  Plus,
+  Copy,
+  Check,
+  ExternalLink,
+  ShieldAlert,
+  X,
+  LogOut,
+} from 'lucide-react';
+import { supabase, getCurrentUserAndProfile } from '../lib/supabase';
+
+const STATUS_OPTIONS = ['demo', 'trial', 'active', 'past_due', 'suspended'];
+
+const STARTER_BOUQUETS = [
+  { name_ar: 'باقة جوري مخملية', name_en: 'Velvet Rose Bouquet', price: 240, product_type: 'bouquet', is_ready_now: true },
+  { name_ar: 'فازة أزهار بيضاء ملكية', name_en: 'Royal White Vase', price: 380, product_type: 'vase', is_ready_now: true },
+  { name_ar: 'بوكس هيدرنجيا وردي', name_en: 'Pink Hydrangea Box', price: 290, product_type: 'box', is_ready_now: false },
+  { name_ar: 'باقة التخرج المبهجة', name_en: 'Graduation Joy', price: 195, product_type: 'bouquet', is_ready_now: false },
+];
+
+export default function AdminPage() {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
+  const [shops, setShops] = useState([]);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [copiedId, setCopiedId] = useState('');
+
+  // Create demo shop modal
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [seedStarter, setSeedStarter] = useState(true);
+  const [newShop, setNewShop] = useState({
+    name_ar: '',
+    name_en: '',
+    slug: '',
+    city: 'الرياض',
+    whatsapp: '',
+    theme: 'botanical',
+  });
+
+  // Inline billing edits
+  const [edits, setEdits] = useState({});
+  const [savingId, setSavingId] = useState('');
+
+  const loadShops = useCallback(async () => {
+    const { data } = await supabase
+      .from('shops')
+      .select('*')
+      .order('created_at', { ascending: false });
+    setShops(data || []);
+  }, []);
+
+  useEffect(() => {
+    async function init() {
+      const { user, profile } = await getCurrentUserAndProfile();
+      if (!user) {
+        navigate('/login?next=/admin', { replace: true });
+        return;
+      }
+      if (profile?.role !== 'super_admin') {
+        setAuthorized(false);
+        setLoading(false);
+        return;
+      }
+      setAuthorized(true);
+      await loadShops();
+      setLoading(false);
+    }
+    init();
+  }, [navigate, loadShops]);
+
+  const handleCreateDemo = async (e) => {
+    e.preventDefault();
+    if (!newShop.name_ar.trim() || !newShop.slug.trim()) return;
+    setCreating(true);
+    try {
+      const cleanSlug = newShop.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const { data: created, error } = await supabase
+        .from('shops')
+        .insert({
+          name_ar: newShop.name_ar.trim(),
+          name_en: newShop.name_en.trim() || newShop.name_ar.trim(),
+          slug: cleanSlug,
+          city: newShop.city.trim(),
+          whatsapp: newShop.whatsapp.trim(),
+          theme: newShop.theme,
+          status: 'demo',
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      if (seedStarter && created?.id) {
+        const { data: cats } = await supabase
+          .from('categories')
+          .insert([
+            { shop_id: created.id, name_ar: 'باقات الحب', name_en: 'Romance', sort_order: 0, is_visible: true },
+            { shop_id: created.id, name_ar: 'تخرج وتهاني', name_en: 'Celebrations', sort_order: 1, is_visible: true },
+          ])
+          .select();
+
+        const firstCatId = cats?.[0]?.id || null;
+        await supabase.from('products').insert(
+          STARTER_BOUQUETS.map((b) => ({
+            ...b,
+            shop_id: created.id,
+            category_id: firstCatId,
+            is_available: true,
+          }))
+        );
+      }
+
+      setCreateOpen(false);
+      setNewShop({ name_ar: '', name_en: '', slug: '', city: 'الرياض', whatsapp: '', theme: 'botanical' });
+      await loadShops();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleSaveBilling = async (shop) => {
+    const patch = edits[shop.id];
+    if (!patch) return;
+    setSavingId(shop.id);
+    try {
+      const { error } = await supabase
+        .from('shops')
+        .update({
+          status: patch.status ?? shop.status,
+          paid_until: patch.paid_until ?? shop.paid_until,
+          billing_notes: patch.billing_notes ?? shop.billing_notes,
+        })
+        .eq('id', shop.id);
+      if (error) throw error;
+      await loadShops();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setSavingId('');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-emerald-950" />
+      </div>
+    );
+  }
+
+  if (!authorized) {
+    return (
+      <div dir="rtl" className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 text-center">
+        <div className="max-w-sm bg-white rounded-3xl border border-stone-200 p-6 space-y-3">
+          <ShieldAlert className="w-8 h-8 text-rose-600 mx-auto" />
+          <h1 className="font-bold text-base text-stone-900">صلاحية Super Admin مطلوبة</h1>
+          <Link to="/login" className="inline-block px-4 py-2 rounded-xl bg-emerald-950 text-white text-xs font-bold">
+            تسجيل الدخول
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const visibleShops = statusFilter === 'all' ? shops : shops.filter((s) => s.status === statusFilter);
+
+  return (
+    <div dir="rtl" className="min-h-screen bg-[#FAF8F5]">
+      <header className="sticky top-0 z-30 bg-white border-b border-stone-200 px-4 py-3">
+        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+          <div>
+            <h1 className="font-bold text-base text-stone-900">إدارة منصة FlowerHub</h1>
+            <span className="text-xs text-stone-500">{shops.length} متجر مسجل</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCreateOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-emerald-950 text-white text-xs font-bold flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>إنشاء متجر Demo</span>
+            </button>
+            <button
+              onClick={async () => {
+                await supabase.auth.signOut();
+                navigate('/login');
+              }}
+              className="p-2 rounded-xl bg-stone-100 text-stone-600"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="max-w-4xl mx-auto mt-3 flex gap-1.5 overflow-x-auto no-scrollbar">
+          {['all', ...STATUS_OPTIONS].map((st) => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                statusFilter === st
+                  ? 'bg-emerald-950 text-white border-emerald-950'
+                  : 'bg-stone-50 text-stone-600 border-stone-200'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto p-4 space-y-3 pb-16">
+        {visibleShops.map((shop) => {
+          const draft = edits[shop.id] || {};
+          const claimUrl = `${window.location.origin}/claim/${shop.claim_token}`;
+
+          return (
+            <div key={shop.id} className="bg-white rounded-3xl border border-stone-200 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-sm text-stone-900">
+                    {shop.name_ar} <span className="text-stone-400 font-mono text-xs">/{shop.slug}</span>
+                  </div>
+                  <div className="text-xs text-stone-500">
+                    {shop.city || '—'} • {shop.whatsapp || 'بدون واتساب'}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Link
+                    to={`/${shop.slug}`}
+                    target="_blank"
+                    className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>المتجر</span>
+                  </Link>
+                  <Link
+                    to={`/${shop.slug}/owner`}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold"
+                  >
+                    دخول المالك
+                  </Link>
+                  {shop.claim_token && (
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(claimUrl);
+                        setCopiedId(shop.id);
+                        setTimeout(() => setCopiedId(''), 1800);
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs font-bold flex items-center gap-1"
+                    >
+                      {copiedId === shop.id ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>رابط الاستلام</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-stone-100">
+                <select
+                  value={draft.status ?? shop.status}
+                  onChange={(e) =>
+                    setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, status: e.target.value } }))
+                  }
+                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs bg-white font-bold"
+                >
+                  {STATUS_OPTIONS.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+
+                <input
+                  type="date"
+                  value={(draft.paid_until ?? shop.paid_until ?? '').slice(0, 10)}
+                  onChange={(e) =>
+                    setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, paid_until: e.target.value || null } }))
+                  }
+                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
+                />
+
+                <input
+                  value={draft.billing_notes ?? shop.billing_notes ?? ''}
+                  onChange={(e) =>
+                    setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, billing_notes: e.target.value } }))
+                  }
+                  placeholder="ملاحظات الفوترة"
+                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
+                />
+
+                <button
+                  onClick={() => handleSaveBilling(shop)}
+                  disabled={savingId === shop.id || !edits[shop.id]}
+                  className="rounded-xl bg-stone-900 text-white text-xs font-bold py-1.5 disabled:opacity-40"
+                >
+                  {savingId === shop.id ? '...' : 'حفظ الحالة'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </main>
+
+      {createOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateDemo}
+            className="bg-white w-full max-w-md rounded-3xl p-5 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-stone-900">إنشاء متجر Demo جديد</h3>
+              <button type="button" onClick={() => setCreateOpen(false)} className="p-1.5 rounded-full bg-stone-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <input
+              required
+              value={newShop.name_ar}
+              onChange={(e) => setNewShop({ ...newShop, name_ar: e.target.value })}
+              placeholder="اسم المتجر بالعربي *"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+            <input
+              value={newShop.name_en}
+              onChange={(e) => setNewShop({ ...newShop, name_en: e.target.value })}
+              placeholder="Shop Name (English)"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+            />
+            <input
+              required
+              value={newShop.slug}
+              onChange={(e) => setNewShop({ ...newShop, slug: e.target.value })}
+              placeholder="الرابط (slug) مثال: ward-riyadh *"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                value={newShop.city}
+                onChange={(e) => setNewShop({ ...newShop, city: e.target.value })}
+                placeholder="المدينة"
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+              <input
+                value={newShop.whatsapp}
+                onChange={(e) => setNewShop({ ...newShop, whatsapp: e.target.value })}
+                placeholder="واتساب 9665..."
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={seedStarter}
+                onChange={(e) => setSeedStarter(e.target.checked)}
+              />
+              <span>إضافة تصنيفات وباقات تجريبية تلقائياً</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={creating}
+              className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm"
+            >
+              {creating ? 'جاري الإنشاء...' : 'إنشاء المتجر'}
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
