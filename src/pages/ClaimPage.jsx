@@ -9,7 +9,6 @@ export default function ClaimPage() {
 
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [isSignUp, setIsSignUp] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,22 +42,13 @@ export default function ClaimPage() {
     });
   }, []);
 
-  const handleAuth = async (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const fn = isSignUp
-        ? supabase.auth.signUp({ email, password })
-        : supabase.auth.signInWithPassword({ email, password });
-      const { data, error: err } = await fn;
+      const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
       if (err) throw err;
-      if (!data.session) {
-        setError('تم إنشاء الحساب! إذا طُلب تأكيد البريد، أكده ثم سجل الدخول.');
-        setIsSignUp(false);
-        setBusy(false);
-        return;
-      }
       setUser(data.user);
       await claimAndRedirect();
     } catch (err) {
@@ -86,7 +76,7 @@ export default function ClaimPage() {
           <p className="text-xs text-stone-500">
             {user
               ? `مسجل باسم ${user.email}`
-              : 'أنشئ حسابك أو سجل دخولك لربط المتجر بحسابك فوراً'}
+              : 'سجل الدخول بالبيانات التي أرسلها لك فريق FlowerHub لربط المتجر بحسابك'}
           </p>
         </div>
 
@@ -106,7 +96,7 @@ export default function ClaimPage() {
             <span>تفعيل واستلام المتجر الآن</span>
           </button>
         ) : (
-          <form onSubmit={handleAuth} className="space-y-3">
+          <form onSubmit={handleLogin} className="space-y-3">
             <input
               type="email"
               required
@@ -121,7 +111,7 @@ export default function ClaimPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="كلمة المرور (6 أحرف+)"
+              placeholder="كلمة المرور"
               className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
             />
             <button
@@ -130,14 +120,7 @@ export default function ClaimPage() {
               className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{isSignUp ? 'إنشاء حساب واستلام المتجر' : 'دخول واستلام المتجر'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsSignUp((v) => !v)}
-              className="w-full text-center text-xs font-semibold text-stone-500"
-            >
-              {isSignUp ? 'لديك حساب؟ سجل الدخول' : 'ليس لديك حساب؟ أنشئ حساباً'}
+              <span>دخول واستلام المتجر</span>
             </button>
           </form>
         )}

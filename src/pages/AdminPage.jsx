@@ -9,6 +9,9 @@ import {
   ShieldAlert,
   X,
   LogOut,
+  UserPlus,
+  Inbox,
+  Store,
 } from 'lucide-react';
 import { supabase, getCurrentUserAndProfile } from '../lib/supabase';
 
@@ -25,7 +28,10 @@ export default function AdminPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+  const [adminTab, setAdminTab] = useState('shops'); // 'shops' | 'requests'
   const [shops, setShops] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [requestsMissingTable, setRequestsMissingTable] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [copiedId, setCopiedId] = useState('');
 
@@ -42,6 +48,12 @@ export default function AdminPage() {
     theme: 'botanical',
   });
 
+  // Assign Owner modal
+  const [assignShop, setAssignShop] = useState(null);
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerPass, setOwnerPass] = useState('');
+  const [assigning, setAssigning] = useState(false);
+
   // Inline billing edits
   const [edits, setEdits] = useState({});
   const [savingId, setSavingId] = useState('');
@@ -52,6 +64,20 @@ export default function AdminPage() {
       .select('*')
       .order('created_at', { ascending: false });
     setShops(data || []);
+  }, []);
+
+  const loadRequests = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('lead_requests')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      setRequestsMissingTable(true);
+      setRequests([]);
+    } else {
+      setRequestsMissingTable(false);
+      setRequests(data || []);
+    }
   }, []);
 
   useEffect(() => {
@@ -67,11 +93,11 @@ export default function AdminPage() {
         return;
       }
       setAuthorized(true);
-      await loadShops();
+      await Promise.all([loadShops(), loadRequests()]);
       setLoading(false);
     }
     init();
-  }, [navigate, loadShops]);
+  }, [navigate, loadShops, loadRequests]);
 
   const handleCreateDemo = async (e) => {
     e.preventDefault();
@@ -125,6 +151,40 @@ export default function AdminPage() {
     }
   };
 
+  const handleAssignOwner = async (e) => {
+    e.preventDefault();
+    if (!assignShop || !ownerEmail.trim() || !ownerPass.trim()) return;
+    setAssigning(true);
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const res = await fetch('/api/admin-invite-owner', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token || ''}`,
+        },
+        body: JSON.stringify({
+          email: ownerEmail.trim(),
+          password: ownerPass.trim(),
+          shop_id: assignShop.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to assign owner');
+      setAssignShop(null);
+      setOwnerEmail('');
+      setOwnerPass('');
+      await loadShops();
+      alert('تم إنشاء حساب المالك وربطه بالمتجر بنجاح');
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setAssigning(false);
+    }
+  };
+
   const handleSaveBilling = async (shop) => {
     const patch = edits[shop.id];
     if (!patch) return;
@@ -145,6 +205,11 @@ export default function AdminPage() {
     } finally {
       setSavingId('');
     }
+  };
+
+  const handleUpdateRequestStatus = async (id, status) => {
+    await supabase.from('lead_requests').update({ status }).eq('id', id);
+    loadRequests();
   };
 
   if (loading) {
@@ -177,7 +242,9 @@ export default function AdminPage() {
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div>
             <h1 className="font-bold text-base text-stone-900">إدارة منصة FlowerHub</h1>
-            <span className="text-xs text-stone-500">{shops.length} متجر مسجل</span>
+            <span className="text-xs text-stone-500">
+              {shops.length} متجر • {requests.length} طلب جديد
+            </span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -199,115 +266,213 @@ export default function AdminPage() {
           </div>
         </div>
 
-        <div className="max-w-4xl mx-auto mt-3 flex gap-1.5 overflow-x-auto no-scrollbar">
-          {['all', ...STATUS_OPTIONS].map((st) => (
+        {/* Main Admin Tabs */}
+        <div className="max-w-4xl mx-auto mt-3 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex gap-1.5">
             <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                statusFilter === st
+              onClick={() => setAdminTab('shops')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${
+                adminTab === 'shops'
                   ? 'bg-emerald-950 text-white border-emerald-950'
                   : 'bg-stone-50 text-stone-600 border-stone-200'
               }`}
             >
-              {st}
+              <Store className="w-3.5 h-3.5" />
+              <span>المتاجر ({shops.length})</span>
             </button>
-          ))}
+            <button
+              onClick={() => setAdminTab('requests')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${
+                adminTab === 'requests'
+                  ? 'bg-emerald-950 text-white border-emerald-950'
+                  : 'bg-stone-50 text-stone-600 border-stone-200'
+              }`}
+            >
+              <Inbox className="w-3.5 h-3.5" />
+              <span>طلبات الانضمام ({requests.length})</span>
+            </button>
+          </div>
+
+          {adminTab === 'shops' && (
+            <div className="flex gap-1 overflow-x-auto no-scrollbar">
+              {['all', ...STATUS_OPTIONS].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                    statusFilter === st
+                      ? 'bg-stone-900 text-white border-stone-900'
+                      : 'bg-stone-50 text-stone-600 border-stone-200'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
       <main className="max-w-4xl mx-auto p-4 space-y-3 pb-16">
-        {visibleShops.map((shop) => {
-          const draft = edits[shop.id] || {};
-          const claimUrl = `${window.location.origin}/claim/${shop.claim_token}`;
-
-          return (
-            <div key={shop.id} className="bg-white rounded-3xl border border-stone-200 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+        {adminTab === 'requests' ? (
+          requestsMissingTable ? (
+            <div className="bg-white rounded-3xl border border-stone-200 p-6 text-center space-y-2">
+              <p className="text-sm font-bold text-stone-800">جدول lead_requests غير منشأ بعد</p>
+              <p className="text-xs text-stone-500">نفذ استعلام SQL الخاص بإنشاء جدول الطلبات في Supabase لتظهر الطلبات هنا.</p>
+            </div>
+          ) : requests.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-stone-200 p-8 text-center text-xs text-stone-500">
+              لا توجد طلبات انضمام بعد.
+            </div>
+          ) : (
+            requests.map((req) => (
+              <div key={req.id} className="bg-white rounded-3xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
                   <div className="font-bold text-sm text-stone-900">
-                    {shop.name_ar} <span className="text-stone-400 font-mono text-xs">/{shop.slug}</span>
+                    {req.shop_name} {req.city ? `• ${req.city}` : ''}
                   </div>
-                  <div className="text-xs text-stone-500">
-                    {shop.city || '—'} • {shop.whatsapp || 'بدون واتساب'}
+                  <div className="text-xs text-stone-600">
+                    واتساب/جوال: <span className="font-mono">{req.phone}</span>
+                    {req.email ? ` • ${req.email}` : ''}
                   </div>
+                  {req.notes && <div className="text-xs text-stone-500">{req.notes}</div>}
                 </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setNewShop({
+                        name_ar: req.shop_name || '',
+                        name_en: '',
+                        slug: '',
+                        city: req.city || 'الرياض',
+                        whatsapp: req.phone || '',
+                        theme: 'botanical',
+                      });
+                      setCreateOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold"
+                  >
+                    إنشاء متجر له
+                  </button>
+                  <select
+                    value={req.status || 'new'}
+                    onChange={(e) => handleUpdateRequestStatus(req.id, e.target.value)}
+                    className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs bg-white font-bold"
+                  >
+                    <option value="new">جديد</option>
+                    <option value="contacted">تم التواصل</option>
+                    <option value="onboarded">تم التفعيل</option>
+                  </select>
+                </div>
+              </div>
+            ))
+          )
+        ) : (
+          visibleShops.map((shop) => {
+            const draft = edits[shop.id] || {};
+            const claimUrl = `${window.location.origin}/claim/${shop.claim_token}`;
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Link
-                    to={`/${shop.slug}`}
-                    target="_blank"
-                    className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>المتجر</span>
-                  </Link>
-                  <Link
-                    to={`/${shop.slug}/owner`}
-                    className="px-2.5 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold"
-                  >
-                    دخول المالك
-                  </Link>
-                  {shop.claim_token && (
+            return (
+              <div key={shop.id} className="bg-white rounded-3xl border border-stone-200 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-sm text-stone-900">
+                      {shop.name_ar} <span className="text-stone-400 font-mono text-xs">/{shop.slug}</span>
+                    </div>
+                    <div className="text-xs text-stone-500">
+                      {shop.city || '—'} • {shop.whatsapp || 'بدون واتساب'} •{' '}
+                      {shop.owner_id ? '✅ مرتبط بمالك' : '⏳ بدون مالك'}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Link
+                      to={`/${shop.slug}`}
+                      target="_blank"
+                      className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>المتجر</span>
+                    </Link>
+                    <Link
+                      to={`/${shop.slug}/owner`}
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold"
+                    >
+                      دخول المالك
+                    </Link>
                     <button
                       onClick={() => {
-                        navigator.clipboard.writeText(claimUrl);
-                        setCopiedId(shop.id);
-                        setTimeout(() => setCopiedId(''), 1800);
+                        setAssignShop(shop);
+                        setOwnerEmail('');
+                        setOwnerPass('');
                       }}
-                      className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs font-bold flex items-center gap-1"
+                      className="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold flex items-center gap-1"
                     >
-                      {copiedId === shop.id ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>رابط الاستلام</span>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>تعيين إيميل مالك</span>
                     </button>
-                  )}
+                    {shop.claim_token && (
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(claimUrl);
+                          setCopiedId(shop.id);
+                          setTimeout(() => setCopiedId(''), 1800);
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs font-bold flex items-center gap-1"
+                      >
+                        {copiedId === shop.id ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>رابط الاستلام</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-stone-100">
+                  <select
+                    value={draft.status ?? shop.status}
+                    onChange={(e) =>
+                      setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, status: e.target.value } }))
+                    }
+                    className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs bg-white font-bold"
+                  >
+                    {STATUS_OPTIONS.map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="date"
+                    value={(draft.paid_until ?? shop.paid_until ?? '').slice(0, 10)}
+                    onChange={(e) =>
+                      setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, paid_until: e.target.value || null } }))
+                    }
+                    className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
+                  />
+
+                  <input
+                    value={draft.billing_notes ?? shop.billing_notes ?? ''}
+                    onChange={(e) =>
+                      setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, billing_notes: e.target.value } }))
+                    }
+                    placeholder="ملاحظات الفوترة"
+                    className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
+                  />
+
+                  <button
+                    onClick={() => handleSaveBilling(shop)}
+                    disabled={savingId === shop.id || !edits[shop.id]}
+                    className="rounded-xl bg-stone-900 text-white text-xs font-bold py-1.5 disabled:opacity-40"
+                  >
+                    {savingId === shop.id ? '...' : 'حفظ الحالة'}
+                  </button>
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-stone-100">
-                <select
-                  value={draft.status ?? shop.status}
-                  onChange={(e) =>
-                    setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, status: e.target.value } }))
-                  }
-                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs bg-white font-bold"
-                >
-                  {STATUS_OPTIONS.map((st) => (
-                    <option key={st} value={st}>{st}</option>
-                  ))}
-                </select>
-
-                <input
-                  type="date"
-                  value={(draft.paid_until ?? shop.paid_until ?? '').slice(0, 10)}
-                  onChange={(e) =>
-                    setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, paid_until: e.target.value || null } }))
-                  }
-                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
-                />
-
-                <input
-                  value={draft.billing_notes ?? shop.billing_notes ?? ''}
-                  onChange={(e) =>
-                    setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, billing_notes: e.target.value } }))
-                  }
-                  placeholder="ملاحظات الفوترة"
-                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
-                />
-
-                <button
-                  onClick={() => handleSaveBilling(shop)}
-                  disabled={savingId === shop.id || !edits[shop.id]}
-                  className="rounded-xl bg-stone-900 text-white text-xs font-bold py-1.5 disabled:opacity-40"
-                >
-                  {savingId === shop.id ? '...' : 'حفظ الحالة'}
-                </button>
-              </div>
-            </div>
-          );
-        })}
+            );
+          })
+        )}
       </main>
 
+      {/* Create Demo Shop Modal */}
       {createOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <form
@@ -371,6 +536,52 @@ export default function AdminPage() {
               className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm"
             >
               {creating ? 'جاري الإنشاء...' : 'إنشاء المتجر'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Assign Owner Email Modal */}
+      {assignShop && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAssignOwner}
+            className="bg-white w-full max-w-md rounded-3xl p-5 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-stone-900">
+                تعيين مالك لمتجر: {assignShop.name_ar}
+              </h3>
+              <button type="button" onClick={() => setAssignShop(null)} className="p-1.5 rounded-full bg-stone-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-stone-500">
+              يُنشئ حساباً مفعّلاً فوراً بدون رسالة تأكيد ويربطه بهذا المتجر.
+            </p>
+            <input
+              type="email"
+              required
+              value={ownerEmail}
+              onChange={(e) => setOwnerEmail(e.target.value)}
+              placeholder="بريد المالك (owner@shop.com)"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+            />
+            <input
+              type="text"
+              required
+              minLength={6}
+              value={ownerPass}
+              onChange={(e) => setOwnerPass(e.target.value)}
+              placeholder="كلمة مرور مؤقتة (6 أحرف+)"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={assigning}
+              className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm"
+            >
+              {assigning ? 'جاري الإنشاء والربط...' : 'إنشاء الحساب وربط المتجر'}
             </button>
           </form>
         </div>

@@ -8,7 +8,6 @@ export default function LoginPage() {
   const [searchParams] = useSearchParams();
   const nextUrl = searchParams.get('next');
 
-  const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,14 +20,6 @@ export default function LoginPage() {
     setError('');
     setInfo('');
     try {
-      if (isSignUp) {
-        const { error: err } = await supabase.auth.signUp({ email, password });
-        if (err) throw err;
-        setInfo('تم إنشاء الحساب! تحقق من بريدك أو سجل الدخول الآن.');
-        setIsSignUp(false);
-        return;
-      }
-
       const { error: err } = await supabase.auth.signInWithPassword({ email, password });
       if (err) throw err;
 
@@ -53,7 +44,7 @@ export default function LoginPage() {
       if (myShop?.slug) {
         navigate(`/${myShop.slug}/owner`, { replace: true });
       } else {
-        setInfo('تم تسجيل الدخول، ولكن لا يوجد متجر مرتبط بحسابك حالياً.');
+        setInfo('تم تسجيل الدخول، ولكن لا يوجد متجر مرتبط بحسابك حالياً. تواصل مع الإدارة.');
       }
     } catch (err) {
       setError(err.message || 'Authentication failed');
@@ -72,10 +63,8 @@ export default function LoginPage() {
           <div className="w-11 h-11 rounded-2xl bg-emerald-950 text-white mx-auto flex items-center justify-center">
             <Sparkles className="w-5 h-5" />
           </div>
-          <h1 className="font-bold text-lg text-stone-900">
-            {isSignUp ? 'إنشاء حساب تاجر' : 'تسجيل الدخول • FlowerHub'}
-          </h1>
-          <p className="text-xs text-stone-500">إدارة متجرك وباقاتك عبر الواتساب</p>
+          <h1 className="font-bold text-lg text-stone-900">تسجيل الدخول • FlowerHub</h1>
+          <p className="text-xs text-stone-500">دخول أصحاب المتاجر وإدارة المنصة</p>
         </div>
 
         {error && (
@@ -121,18 +110,7 @@ export default function LoginPage() {
           className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
         >
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>{isSignUp ? 'إنشاء الحساب' : 'دخول'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setIsSignUp((v) => !v);
-            setError('');
-          }}
-          className="w-full text-center text-xs font-semibold text-stone-500 hover:text-stone-900"
-        >
-          {isSignUp ? 'لديك حساب بالفعل؟ سجل الدخول' : 'حساب جديد؟ أنشئ حسابك الآن'}
+          <span>دخول</span>
         </button>
       </form>
     </div>
