@@ -120,9 +120,9 @@ export default function ShopHeader({
   };
 
   // =========================================================
-  // 1. QLUB COMPACT CARD STYLE
+  // 1. COMPACT CARD STYLE
   // =========================================================
-  if (heroStyle === 'qlub' || heroStyle === 'qlub_card') {
+  if (heroStyle === 'compact-card' || heroStyle === 'qlub' || heroStyle === 'qlub_card') {
     const hasActions = Boolean(mapsUrl || instagramUrl || phone);
     return (
       <header className="px-4 pt-4 pb-2 w-full transition-colors duration-300">
@@ -213,9 +213,9 @@ export default function ShopHeader({
   }
 
   // =========================================================
-  // 2. EDITORIAL FULL-BLEED HERO COVER STYLE
+  // 2. FULL COVER PHOTO STYLE
   // =========================================================
-  if (heroStyle === 'editorial') {
+  if (heroStyle === 'full-cover' || heroStyle === 'editorial') {
     return (
       <header className="relative w-full overflow-hidden mb-2 transition-colors duration-300">
         <div className="relative h-60 w-full bg-stone-900">

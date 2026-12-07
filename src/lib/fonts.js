@@ -1,19 +1,26 @@
 const THEME_FONT_URLS = {
-  botanical:
-    'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap',
-  noir:
-    'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap',
-  velvet:
-    'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=Great+Vibes&display=swap',
-  minimal:
-    'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  'botanical-olive':
+    'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  'noir-gold':
+    'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  'velvet-rose':
+    'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+  'minimal-stone':
+    'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
 };
 
-THEME_FONT_URLS.stone = THEME_FONT_URLS.minimal;
+const ALIAS = {
+  botanical: 'botanical-olive',
+  noir: 'noir-gold',
+  velvet: 'velvet-rose',
+  minimal: 'minimal-stone',
+  stone: 'minimal-stone',
+};
 
-export function loadThemeFonts(themeId = 'botanical') {
-  const url = THEME_FONT_URLS[themeId] || THEME_FONT_URLS.botanical;
-  const id = `fh-font-${themeId === 'stone' ? 'minimal' : themeId}`;
+export function loadThemeFonts(themeId = 'botanical-olive') {
+  const canonical = ALIAS[themeId] || themeId;
+  const url = THEME_FONT_URLS[canonical] || THEME_FONT_URLS['botanical-olive'];
+  const id = `fh-font-${canonical}`;
   if (document.getElementById(id)) return;
 
   const link = document.createElement('link');

@@ -2,7 +2,7 @@
 
 @layer base {
   :root {
-    --font-sans: 'Alexandria', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'IBM Plex Sans Arabic', 'Alexandria', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
     --font-serif: 'Cormorant Garamond', Georgia, serif;
     --font-script: 'Great Vibes', cursive;
   }
@@ -91,6 +91,14 @@
 .animate-marquee-ltr:active,
 .animate-marquee-rtl:active {
   animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-ltr,
+  .animate-marquee-rtl {
+    animation: none !important;
+    width: auto;
+  }
 }
 
 /* Print Styles for Florist Order Slip & Printable A6 Gift Card */

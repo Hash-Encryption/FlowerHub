@@ -34,6 +34,7 @@ export default function MenuManager({
   pin,
   isPaused: initialPaused = false,
   onPauseChange,
+  onMenuChange,
   lang = 'ar',
   showPauseBanner = true,
 }) {
@@ -119,6 +120,12 @@ export default function MenuManager({
   useEffect(() => {
     setIsPaused(initialPaused);
   }, [initialPaused]);
+
+  useEffect(() => {
+    if (!loading && onMenuChange) {
+      onMenuChange({ products, categories });
+    }
+  }, [products, categories, loading, onMenuChange]);
 
   const handleTogglePause = async () => {
     const next = !isPaused;

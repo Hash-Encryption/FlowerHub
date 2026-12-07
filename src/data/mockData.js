@@ -94,9 +94,9 @@ THEME_TOKENS.stone = THEME_TOKENS.minimal;
 export const THEMES = THEME_TOKENS;
 
 export const HERO_STYLES = [
-  { id: 'qlub', name: 'Qlub Compact Card', nameAr: 'بطاقة قلوب المدمجة' },
-  { id: 'editorial', name: 'Editorial Full-Bleed', nameAr: 'غلاف كامل فاخر' },
-  { id: 'minimal', name: 'Minimal Centered', nameAr: 'بوتيك مركزي أنيق' },
+  { id: 'compact-card', name: 'Compact Card', nameAr: 'بطاقة مدمجة' },
+  { id: 'full-cover', name: 'Full Cover Photo', nameAr: 'غلاف صورة كامل' },
+  { id: 'clean-centered', name: 'Clean & Centered', nameAr: 'تصميم مركزي بسيط' },
 ];
 
 export const SPECIALS_STYLES = [
