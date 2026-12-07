@@ -621,6 +621,11 @@ export default function MenuManager({
                           </span>
                           {catName && <span>• {catName}</span>}
                         </div>
+                        {p.description_ar && (
+                          <p className="text-[11px] text-stone-500 line-clamp-1 mt-0.5">
+                            {p.description_ar}
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
@@ -873,6 +878,23 @@ export default function MenuManager({
                   ))}
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label className="text-[11px] font-bold text-stone-600 block mb-1">
+                {isAr ? 'الوصف (اختياري)' : 'Description (optional)'}
+              </label>
+              <textarea
+                rows={2}
+                value={prodForm.description_ar}
+                onChange={(e) => setProdForm({ ...prodForm, description_ar: e.target.value })}
+                placeholder={
+                  isAr
+                    ? 'أنواع الورود، عدد الأغصان، نمط التغليف...'
+                    : 'Flowers, stem count, wrap style...'
+                }
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs resize-none"
+              />
             </div>
 
             <div className="flex items-center gap-3 pt-1">

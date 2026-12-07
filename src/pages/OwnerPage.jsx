@@ -974,6 +974,7 @@ export default function OwnerPage() {
           onSelectSection={handleSelectSection}
           onSectionAction={handleSectionAction}
           onOrderClick={(b) => handleOrderPreview(b, { showSettingsButton: true })}
+          onEditWhatsApp={() => requestNavigateView('settings')}
           dockHeight={dockHeight}
           sectionRefs={sectionRefs}
         />
@@ -1179,6 +1180,56 @@ export default function OwnerPage() {
                       dir="ltr"
                       className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm font-mono"
                     />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-bold text-stone-600 block mb-1.5">
+                      {isAr ? 'طرق الاستلام المتاحة' : 'Fulfillment Modes'}
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'pickup', ar: 'استلام', en: 'Pickup' },
+                        { id: 'delivery', ar: 'توصيل', en: 'Delivery' },
+                        { id: 'gift', ar: 'إهداء', en: 'Gift Delivery' },
+                      ].map((m) => {
+                        const modes = sfConfig.order_options?.fulfillment_modes || [
+                          'pickup',
+                          'delivery',
+                          'gift',
+                        ];
+                        const active = modes.includes(m.id);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              const next = active
+                                ? modes.length > 1
+                                  ? modes.filter((x) => x !== m.id)
+                                  : modes
+                                : [...modes, m.id];
+                              updateDiscrete((p) => ({
+                                ...p,
+                                storefront_config: {
+                                  ...p.storefront_config,
+                                  order_options: {
+                                    ...p.storefront_config.order_options,
+                                    fulfillment_modes: next,
+                                  },
+                                },
+                              }));
+                            }}
+                            className={`min-h-[38px] px-2 rounded-xl text-xs font-bold border transition-all ${
+                              active
+                                ? 'bg-stone-900 text-white border-stone-900'
+                                : 'bg-stone-50 text-stone-600 border-stone-200'
+                            }`}
+                          >
+                            {isAr ? m.ar : m.en}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   <button

@@ -8,178 +8,150 @@ import {
   Phone,
   Clock,
   Sparkles,
-  Share2,
 } from 'lucide-react';
-import { t } from '../utils/translations';
 
-// Pure SVG Luxury QR Code Pattern
-function StylizedQRCode({ className = 'w-16 h-16' }) {
-  return (
-    <svg className={className} viewBox="0 0 100 100" fill="currentColor">
-      {/* Top Left Position Finder */}
-      <rect x="5" y="5" width="28" height="28" rx="4" fill="none" stroke="currentColor" strokeWidth="6" />
-      <rect x="13" y="13" width="12" height="12" rx="2" fill="currentColor" />
+const FULFILLMENT_LABELS = {
+  pickup: { ar: 'استلام من الفرع', en: 'Store Pickup' },
+  delivery: { ar: 'توصيل', en: 'Delivery' },
+  gift: { ar: 'إهداء لشخص آخر', en: 'Gift Delivery' },
+};
 
-      {/* Top Right Position Finder */}
-      <rect x="67" y="5" width="28" height="28" rx="4" fill="none" stroke="currentColor" strokeWidth="6" />
-      <rect x="75" y="13" width="12" height="12" rx="2" fill="currentColor" />
+const TIMING_LABELS = {
+  asap: { ar: 'أقرب وقت', en: 'ASAP' },
+  today: { ar: 'اليوم', en: 'Today' },
+  later: { ar: 'غداً / موعد آخر', en: 'Tomorrow / Later' },
+};
 
-      {/* Bottom Left Position Finder */}
-      <rect x="5" y="67" width="28" height="28" rx="4" fill="none" stroke="currentColor" strokeWidth="6" />
-      <rect x="13" y="75" width="12" height="12" rx="2" fill="currentColor" />
-
-      {/* Grid Pattern Dots */}
-      <circle cx="45" cy="15" r="3" />
-      <circle cx="55" cy="15" r="3" />
-      <circle cx="40" cy="25" r="3" />
-      <circle cx="50" cy="25" r="3" />
-      <circle cx="60" cy="25" r="3" />
-
-      <circle cx="15" cy="45" r="3" />
-      <circle cx="25" cy="45" r="3" />
-      <circle cx="20" cy="55" r="3" />
-
-      <circle cx="45" cy="45" r="4" />
-      <circle cx="55" cy="45" r="3" />
-      <circle cx="45" cy="55" r="3" />
-      <circle cx="55" cy="55" r="4" />
-
-      <circle cx="75" cy="45" r="3" />
-      <circle cx="85" cy="45" r="3" />
-      <circle cx="75" cy="55" r="3" />
-
-      <circle cx="45" cy="75" r="3" />
-      <circle cx="55" cy="75" r="3" />
-      <circle cx="45" cy="85" r="3" />
-      <circle cx="75" cy="75" r="4" />
-      <circle cx="85" cy="75" r="3" />
-      <circle cx="75" cy="85" r="3" />
-      <circle cx="85" cy="85" r="4" />
-    </svg>
-  );
-}
-
+/**
+ * Standalone, swappable Florist Order Slip & Printable A6 Gift Card modal.
+ * Accepts `{ order, shop, isOpen, onClose, isModal, lang }`.
+ * Falls back to a sample demo order only when `order` is omitted (used by /demo).
+ */
 export default function FloristOrderSlipModal({
+  order,
+  shop,
   isOpen = true,
   onClose,
   isModal = true,
   lang = 'ar',
 }) {
   const [orderStatus, setOrderStatus] = useState('in_prep'); // 'new' | 'in_prep' | 'ready'
-  const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCard, setCopiedCard] = useState(false);
 
   const isAr = lang === 'ar';
-  const strings = t[lang] || t.ar;
-
   const [formattedDate] = useState(() =>
     new Date().toLocaleDateString(lang === 'ar' ? 'ar-SA' : 'en-US')
   );
 
   if (isModal && !isOpen) return null;
 
-  // Mock Order Details for #FLW-8492
-  const orderData = {
-    orderId: '#FLW-8492',
-    date: isAr ? 'اليوم، ٨:٢٠ مساءً' : 'Today, 8:20 PM',
-    prepTimeLeft: isAr ? 'متبقي ١٢ دقيقة' : '12 mins left',
-    customerName: isAr ? 'فهد العبدالله' : 'Fahad Al-Abdullah',
-    customerPhone: '+966 50 111 2233',
-    recipientName: isAr ? 'د. ريم بنت عبدالعزيز' : 'Dr. Reem Al-Aziz',
-    recipientPhone: '+966 55 123 4567',
-    district: isAr ? 'حي الصحافة، شمال الرياض' : 'Al-Sahafa Dist., North Riyadh',
-    addressDetails: isAr ? 'شارع أنس بن مالك، برج النخبة - الطابق الرابع' : 'Anas Ibn Malik St., Elite Tower - 4th Flr',
-    deliveryType: isAr ? 'إهداء ومفاجأة (سيارة مبردة خاصة)' : 'Surprise Gift Delivery (Chilled Van)',
-    deliveryWindow: isAr ? 'الليلة (قبل ٩:٣٠ م)' : 'Tonight (Before 9:30 PM)',
-    paymentMethod: 'Apple Pay',
-    totalAmount: 430,
+  const shopName = shop
+    ? isAr
+      ? shop.name_ar || shop.shopNameAr || 'المتجر'
+      : shop.name_en || shop.shopNameEn || shop.name_ar || 'Store'
+    : isAr
+      ? 'دار الورد للمناسبات'
+      : 'Maison des Fleurs';
+  const shopCity = shop?.city || '';
+  const monogram = (shopName || 'F').trim().charAt(0).toUpperCase();
 
-    bouquet: {
-      titleAr: 'بوكيه كولكشن الروز المخملي الملكي',
-      titleEn: 'Royal Velvet Red Rose Bouquet',
-      image: 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80',
-      stemCount: 35,
-      recipe: isAr ? '٣٥ غصن جوري كيني أحمر مخملي، كالبتوس هولندي' : '35 Kenyan Grand Prix Red Roses, Dutch Eucalyptus',
-      wrapTweak: isAr ? 'ورق كريب أسود مطفي فاخر مع شريط ساتان أوف وايت' : 'Matte obsidian paper with off-white satin silk ribbon',
-      customText: isAr ? 'ألف مبروك التخرج د. ريم • دفعة ٢٠٢٥' : 'Congratulations Dr. Reem - Class 2025',
-    },
-
-    addons: [
+  // Normalize real order OR fallback demo order (only when order is not passed)
+  const resolvedOrder = order || {
+    orderId: 'FLW-8492',
+    createdAtLabel: isAr ? 'اليوم، ٨:٢٠ مساءً' : 'Today, 8:20 PM',
+    totalSar: 430,
+    items: [
       {
-        nameAr: 'صينية شوكولاتة بلجيكية فاخرة (١٢ قطعة)',
-        nameEn: 'Artisanal Belgian Chocolates (12 pcs)',
-        price: 185,
-      },
-      {
-        nameAr: 'توبير أكريليك ذهبي (مبروك التخرج)',
-        nameEn: 'Gold Acrylic Topper (Congratulations)',
-        price: 15,
+        id: 'demo-1',
+        titleAr: 'بوكيه الروز المخملي الملكي',
+        titleEn: 'Royal Velvet Red Rose Bouquet',
+        image:
+          'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80',
+        price_sar: 230,
+        quantity: 1,
+        prepMode: 'as_shown',
+        addons: [
+          { name_ar: 'بوكس شوكولاتة ميني', name_en: 'Mini Chocolate Box', price_sar: 45 },
+          { name_ar: 'تغريسة أكريليك ذهبية', name_en: 'Gold Acrylic Topper', price_sar: 15 },
+        ],
+        giftNote: isAr
+          ? 'ألف مبروك التخرج، فخورين فيك ومنها للأعلى يا رب 🤍'
+          : 'Huge congratulations on your graduation! Wishing you endless success 🤍',
       },
     ],
-
-    greetingCard: {
-      to: isAr ? 'دكتورة ريم' : 'Dr. Reem',
-      message: isAr
-        ? 'ألف ألف مبروك التخرج يا دكتورة ريم، فخورين فيك وبإنجازك الرائع ومنها للأعلى يا رب 🤍'
-        : 'Huge congratulations on your graduation Dr. Reem! We are so immensely proud of your accomplishment and wish you endless success 🤍',
-      from: isAr ? 'فهد العبدالله' : 'Fahad Al-Abdullah',
-      songTitle: isAr ? 'موسيقى التخرج الرسمية' : 'Graduation Theme Melodies',
+    handover: {
+      mode: 'gift',
+      timing: 'today',
+      recipientName: isAr ? 'د. ريم بنت عبدالعزيز' : 'Dr. Reem Al-Aziz',
+      recipientPhone: '+966 55 123 4567',
+      area: isAr ? 'حي الصحافة، الرياض' : 'Al-Sahafa Dist., Riyadh',
+      requestPhoto: true,
     },
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const items = resolvedOrder.items || [];
+  const handover = resolvedOrder.handover || {};
+  const giftNotes = items.map((i) => i.giftNote).filter((n) => n && n.trim());
+  const primaryGiftNote = giftNotes[0] || '';
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText('https://flowerhub.sa/o/8492');
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-  };
+  const fulfillmentLabel = FULFILLMENT_LABELS[handover.mode]
+    ? isAr
+      ? FULFILLMENT_LABELS[handover.mode].ar
+      : FULFILLMENT_LABELS[handover.mode].en
+    : '';
+  const timingLabel =
+    handover.timing && TIMING_LABELS[handover.timing]
+      ? isAr
+        ? TIMING_LABELS[handover.timing].ar
+        : TIMING_LABELS[handover.timing].en
+      : '';
+
+  const handlePrint = () => window.print();
 
   const handleCopyCard = () => {
-    navigator.clipboard.writeText(orderData.greetingCard.message);
+    if (!primaryGiftNote) return;
+    navigator.clipboard.writeText(primaryGiftNote);
     setCopiedCard(true);
     setTimeout(() => setCopiedCard(false), 2000);
   };
 
   const content = (
-    <div className="w-full max-w-[560px] bg-[#FAF9F6] text-stone-900 rounded-3xl overflow-hidden flex flex-col shadow-2xl border border-stone-200">
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="w-full max-w-[540px] bg-[#FAF9F6] text-stone-900 rounded-3xl overflow-hidden flex flex-col shadow-2xl border border-stone-200"
+    >
       {/* 1. Ticket Top Ribbon */}
-      <div className="bg-stone-900 text-white px-5 py-3.5 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-stone-800 border border-stone-700 flex items-center justify-center font-mono font-bold text-xs text-amber-400">
+      <div className="bg-stone-900 text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-stone-800 border border-stone-700 flex items-center justify-center font-mono font-bold text-xs text-amber-400 shrink-0">
             #
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-mono font-bold text-sm tracking-wider text-white">
-                FLW-8492
-              </h2>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {isAr ? 'مدفوع Apple Pay' : 'Paid'}
-              </span>
-            </div>
-            <span className="text-[11px] text-stone-400 block mt-0.5">
-              {orderData.date}
+          <div className="min-w-0">
+            <h2 className="font-mono font-bold text-sm tracking-wider text-white truncate">
+              {resolvedOrder.orderId}
+            </h2>
+            <span className="text-[11px] text-stone-400 block truncate">
+              {resolvedOrder.createdAtLabel || formattedDate}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
+            type="button"
             onClick={handlePrint}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 text-stone-950 font-bold text-xs shadow-xs hover:bg-amber-300 transition-all active:scale-95"
-            title={isAr ? 'طباعة كرت الهدية وتذكرة التجهيز' : 'Print Order Ticket'}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 text-stone-950 font-bold text-xs hover:bg-amber-300 transition-all"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>{isAr ? 'طباعة الكرت (A6)' : 'Print A6 Card'}</span>
+            <span>{isAr ? 'طباعة (A6)' : 'Print A6'}</span>
           </button>
 
           {isModal && onClose && (
             <button
+              type="button"
               onClick={onClose}
-              className="p-1 rounded-full text-stone-400 hover:text-white transition-colors"
+              className="p-1.5 rounded-full text-stone-400 hover:text-white transition-colors"
+              aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
@@ -187,268 +159,213 @@ export default function FloristOrderSlipModal({
         </div>
       </div>
 
-      {/* Ticket Body */}
-      <div className="p-4 sm:p-5 space-y-4 overflow-y-auto max-h-[82vh] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        {/* Order Status Selector */}
+      {/* Body */}
+      <div className="p-4 sm:p-5 space-y-4 overflow-y-auto max-h-[82dvh] overscroll-contain">
+        {/* Status Selector */}
         <div className="p-1 bg-stone-100 rounded-2xl border border-stone-200/80 grid grid-cols-3 gap-1 text-xs font-semibold">
-          <button
-            onClick={() => setOrderStatus('new')}
-            className={`py-2 px-2 rounded-xl transition-all ${
-              orderStatus === 'new'
-                ? 'bg-white text-stone-900 shadow-xs'
-                : 'text-stone-500 hover:text-stone-900'
-            }`}
-          >
-            {isAr ? 'طلب جديد' : 'New Order'}
-          </button>
-
-          <button
-            onClick={() => setOrderStatus('in_prep')}
-            className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-              orderStatus === 'in_prep'
-                ? 'bg-amber-500 text-stone-950 shadow-xs font-bold'
-                : 'text-stone-500 hover:text-stone-900'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>{isAr ? 'قيد التنسيق' : 'In Prep'}</span>
-          </button>
-
-          <button
-            onClick={() => setOrderStatus('ready')}
-            className={`py-2 px-2 rounded-xl transition-all ${
-              orderStatus === 'ready'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-stone-500 hover:text-stone-900'
-            }`}
-          >
-            {isAr ? 'جاهز للسائق' : 'Ready'}
-          </button>
+          {[
+            { id: 'new', ar: 'طلب جديد', en: 'New Order' },
+            { id: 'in_prep', ar: 'قيد التنسيق', en: 'In Prep' },
+            { id: 'ready', ar: 'جاهز', en: 'Ready' },
+          ].map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => setOrderStatus(st.id)}
+              className={`py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1 ${
+                orderStatus === st.id
+                  ? st.id === 'in_prep'
+                    ? 'bg-amber-500 text-stone-950 font-bold shadow-xs'
+                    : st.id === 'ready'
+                      ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                      : 'bg-white text-stone-900 shadow-xs'
+                  : 'text-stone-500 hover:text-stone-900'
+              }`}
+            >
+              {st.id === 'in_prep' && <Clock className="w-3.5 h-3.5" />}
+              <span>{isAr ? st.ar : st.en}</span>
+            </button>
+          ))}
         </div>
 
-        {/* Status Reminder Banner */}
-        {orderStatus === 'in_prep' && (
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-              <span className="font-semibold">
-                {isAr
-                  ? 'منسق الورد: جارِ التجهيز والتغليف بالفرع'
-                  : 'Florist prepping arrangement'}
-              </span>
-            </div>
-            <span className="font-mono font-bold text-[11px] bg-white px-2 py-0.5 rounded-full border border-amber-200">
-              {orderData.prepTimeLeft}
+        {/* 2. Items & Add-ons Card */}
+        <div className="p-4 bg-white rounded-2xl border border-stone-200/80 shadow-xs space-y-3">
+          <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+            <span className="text-xs font-bold text-stone-900">
+              {isAr ? 'تفاصيل الباقات والتنسيق' : 'Arrangement Details'}
             </span>
+            <span className="text-xs font-extrabold text-stone-900">
+              {resolvedOrder.totalSar} {isAr ? 'ر.س' : 'SAR'}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {items.map((item, idx) => (
+              <div
+                key={item.id || idx}
+                className="flex items-start gap-3 pb-3 border-b border-stone-100 last:border-0 last:pb-0"
+              >
+                {item.image && (
+                  <img
+                    src={item.image}
+                    alt=""
+                    className="w-16 h-20 rounded-xl object-cover bg-stone-100 shrink-0 border border-stone-200/60"
+                  />
+                )}
+                <div className="flex-1 min-w-0 space-y-1 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-stone-900 truncate">
+                      {item.quantity || 1}x {isAr ? item.titleAr : item.titleEn}
+                    </h3>
+                    <span className="font-bold text-stone-800 shrink-0">
+                      {Number(item.price_sar ?? item.price ?? 0)} {isAr ? 'ر.س' : 'SAR'}
+                    </span>
+                  </div>
+
+                  {item.prepMode === 'tweak' && (
+                    <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
+                      {isAr ? 'تعديل الألوان / التغليف' : 'Tweak Colors / Wrap'}
+                    </span>
+                  )}
+
+                  {item.addons?.length > 0 && (
+                    <div className="space-y-0.5 pt-1 text-[11px] text-stone-600">
+                      {item.addons.map((addon, i) => (
+                        <div key={i} className="flex items-center justify-between">
+                          <span>+ {isAr ? addon.name_ar || addon.nameAr : addon.name_en || addon.nameEn}</span>
+                          <span className="font-semibold">
+                            {Number(addon.price_sar ?? addon.price ?? 0)} {isAr ? 'ر.س' : 'SAR'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 3. Handover & Recipient Card */}
+        {(fulfillmentLabel || handover.recipientName || handover.recipientPhone || handover.area) && (
+          <div className="p-4 bg-white rounded-2xl border border-stone-200/80 shadow-xs space-y-2 text-xs">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+              <span className="font-bold text-stone-900">
+                {isAr ? 'الاستلام والتوصيل' : 'Handover & Dispatch'}
+              </span>
+              {fulfillmentLabel && (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200">
+                  {fulfillmentLabel}
+                  {timingLabel ? ` • ${timingLabel}` : ''}
+                </span>
+              )}
+            </div>
+
+            {(handover.recipientName || handover.recipientPhone) && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                {handover.recipientName && (
+                  <div>
+                    <span className="text-[10px] text-stone-400 block">
+                      {isAr ? 'المستلم' : 'Recipient'}
+                    </span>
+                    <span className="font-bold text-stone-900">{handover.recipientName}</span>
+                  </div>
+                )}
+                {handover.recipientPhone && (
+                  <a
+                    href={`tel:${handover.recipientPhone}`}
+                    dir="ltr"
+                    className="font-mono text-xs text-stone-700 flex items-center gap-1"
+                  >
+                    <Phone className="w-3 h-3 text-emerald-600" />
+                    <span>{handover.recipientPhone}</span>
+                  </a>
+                )}
+              </div>
+            )}
+
+            {handover.area && (
+              <div className="flex items-center gap-1.5 text-stone-600 pt-1">
+                <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                <span>{handover.area}</span>
+              </div>
+            )}
+
+            {handover.requestPhoto && (
+              <div className="text-[11px] font-semibold text-emerald-800 pt-1">
+                ✓ {isAr ? 'مطلوب صورة للباقة قبل التوصيل' : 'Photo requested before dispatch'}
+              </div>
+            )}
           </div>
         )}
 
-        {/* 2. Florist Recipe & Customization Ticket Card */}
-        <div className="p-4 bg-white rounded-2xl border border-stone-200/80 shadow-xs space-y-3">
-          <div className="flex items-start gap-3.5">
-            <img
-              src={orderData.bouquet.image}
-              alt={orderData.bouquet.titleAr}
-              className="w-20 h-20 rounded-xl object-cover bg-stone-100 shrink-0 border border-stone-200/60"
-            />
-            <div className="flex-1 min-w-0">
-              <span className="text-[10px] font-mono uppercase font-bold text-stone-400">
-                {isAr ? 'وصفة التنسيق' : 'Floral Recipe'}
-              </span>
-              <h3 className="text-sm font-bold text-stone-900 truncate">
-                {isAr ? orderData.bouquet.titleAr : orderData.bouquet.titleEn}
-              </h3>
-              <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
-                {orderData.bouquet.recipe}
-              </p>
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
-                  {isAr ? '٣٥ وردة كينية' : '35 Stems'}
+        {/* 4. Printable A6 Gift Card Preview */}
+        {primaryGiftNote && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>
+                  {isAr ? 'بطاقة الإهداء للطباعة (A6)' : 'Printable A6 Gift Card'}
                 </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
-                  {isAr ? 'تغليف خاص' : 'Custom Wrap'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Customer Tweaks & Gold Foil Text */}
-          <div className="pt-3 border-t border-stone-100 space-y-2 text-xs">
-            <div className="flex items-start gap-2 bg-stone-50 p-2.5 rounded-xl border border-stone-200/60">
-              <span className="font-bold text-stone-700 shrink-0">
-                {isAr ? 'تعديل التغليف:' : 'Wrap tweak:'}
-              </span>
-              <span className="text-stone-600">
-                {orderData.bouquet.wrapTweak}
-              </span>
-            </div>
-
-            <div className="flex items-start gap-2 bg-amber-50/80 p-2.5 rounded-xl border border-amber-200/60">
-              <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold text-amber-950 block">
-                  {isAr ? 'طباعة فينيل ذهبي حراري:' : 'Gold Foil Vinyl Print:'}
-                </span>
-                <span className="text-amber-900 font-semibold font-serif">
-                  «{orderData.bouquet.customText}»
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Add-ons list */}
-          <div className="pt-2 border-t border-stone-100">
-            <span className="text-[10px] font-bold uppercase text-stone-400 block mb-1.5">
-              {isAr ? 'الإضافات المرفقة مع الطلب' : 'Included Add-ons'}
-            </span>
-            <div className="space-y-1.5 text-xs">
-              {orderData.addons.map((addon, i) => (
-                <div key={i} className="flex items-center justify-between text-stone-700">
-                  <span>• {isAr ? addon.nameAr : addon.nameEn}</span>
-                  <span className="font-bold text-stone-900">{addon.price} {strings.sar}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Recipient & Delivery Dispatch Card */}
-        <div className="p-4 bg-white rounded-2xl border border-stone-200/80 shadow-xs space-y-2.5 text-xs">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-2">
-            <span className="font-bold text-stone-900">
-              {isAr ? 'بيانات المستلم والتوصيل' : 'Recipient & Delivery'}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-semibold border border-emerald-200">
-              {orderData.deliveryType}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div>
-              <span className="text-[10px] text-stone-400 block">{isAr ? 'المستلم:' : 'Recipient:'}</span>
-              <span className="font-bold text-stone-900 block">{orderData.recipientName}</span>
-              <a
-                href={`tel:${orderData.recipientPhone}`}
-                className="text-stone-600 hover:text-stone-900 font-mono text-[11px] flex items-center gap-1 mt-0.5"
+              </label>
+              <button
+                type="button"
+                onClick={handleCopyCard}
+                className="text-[11px] text-stone-500 hover:text-stone-900 flex items-center gap-1"
               >
-                <Phone className="w-3 h-3 text-emerald-600" />
-                <span>{orderData.recipientPhone}</span>
-              </a>
+                {copiedCard ? (
+                  <Check className="w-3 h-3 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+                <span>{copiedCard ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ النص' : 'Copy Text'}</span>
+              </button>
             </div>
 
-            <div>
-              <span className="text-[10px] text-stone-400 block">{isAr ? 'المرسل:' : 'Sender:'}</span>
-              <span className="font-bold text-stone-900 block">{orderData.customerName}</span>
-              <span className="text-stone-500 font-mono text-[11px] block mt-0.5">{orderData.customerPhone}</span>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-stone-100 flex items-start gap-2 text-stone-600">
-            <MapPin className="w-3.5 h-3.5 text-stone-400 shrink-0 mt-0.5" />
-            <div>
-              <span className="font-semibold text-stone-900 block">{orderData.district}</span>
-              <span className="text-[11px] text-stone-500">{orderData.addressDetails}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 4. Luxury Printable A6 Florist Gift Card Preview */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>{isAr ? 'معاينة كرت الإهداء المطبوع (مقاس A6):' : 'Printable A6 Gift Card Preview:'}</span>
-            </label>
-            <button
-              onClick={handleCopyCard}
-              className="text-[11px] text-stone-500 hover:text-stone-900 flex items-center gap-1"
+            <div
+              id="printable-a6-giftcard"
+              className="p-6 bg-[#FCFAF5] rounded-3xl border-2 border-stone-200/90 shadow-md relative overflow-hidden flex flex-col justify-between min-h-[200px]"
             >
-              {copiedCard ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-              <span>{copiedCard ? (isAr ? 'تم النسخ!' : 'Copied!') : (isAr ? 'نسخ النص' : 'Copy Text')}</span>
-            </button>
-          </div>
+              <div className="absolute inset-2 border border-stone-300/70 rounded-2xl pointer-events-none" />
 
-          {/* The Physical A6 Card Canvas */}
-          <div
-            id="printable-a6-giftcard"
-            className="p-6 bg-[#FCFAF5] rounded-3xl border-2 border-stone-200/90 shadow-md relative overflow-hidden flex flex-col justify-between min-h-[220px]"
-          >
-            {/* Elegant double-line frame */}
-            <div className="absolute inset-2 border border-stone-300/70 rounded-2xl pointer-events-none" />
-
-            {/* Top Card Header: Shop Monogram & Watermark */}
-            <div className="flex items-center justify-between pb-3 relative z-10">
-              <div className="flex items-center gap-1.5">
-                <span className="w-5 h-5 rounded-full bg-stone-900 text-white font-serif font-bold text-[10px] flex items-center justify-center">
-                  M
-                </span>
-                <span className="font-serif font-bold text-xs tracking-wider text-stone-800">
-                  {isAr ? 'دار الورد للمناسبات' : 'Maison des Fleurs'}
-                </span>
-              </div>
-              <span className="text-[10px] font-mono text-stone-400">
-                #FLW-8492
-              </span>
-            </div>
-
-            {/* Middle: Handwritten Calligraphy Greeting Note */}
-            <div className="py-4 text-center relative z-10 px-3">
-              <p className="font-serif text-stone-900 text-sm sm:text-base leading-relaxed italic font-medium">
-                "{orderData.greetingCard.message}"
-              </p>
-              <div className="mt-3 text-xs font-serif font-bold text-stone-800 tracking-wide">
-                {isAr ? '— محبك: ' : '— From: '}
-                <span className="text-stone-950 font-extrabold">{orderData.greetingCard.from}</span>
-              </div>
-            </div>
-
-            {/* Bottom Card Footer: Song QR Code & Dedication */}
-            <div className="pt-3 border-t border-stone-200/80 flex items-center justify-between relative z-10 text-[10px] text-stone-500">
-              <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-lg bg-white p-1 border border-stone-200 shadow-xs flex items-center justify-center text-stone-900">
-                  <StylizedQRCode className="w-full h-full text-stone-900" />
-                </div>
-                <div>
-                  <span className="font-bold text-stone-800 block">
-                    {orderData.greetingCard.songTitle}
+              <div className="flex items-center justify-between pb-3 relative z-10">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-5 h-5 rounded-full bg-stone-900 text-white font-serif font-bold text-[10px] flex items-center justify-center">
+                    {monogram}
                   </span>
-                  <span className="text-[9px] text-stone-400">
-                    {isAr ? 'امسح للاستماع إلى إهداء الأغنية ♫' : 'Scan to listen to dedication'}
+                  <span className="font-serif font-bold text-xs tracking-wider text-stone-800">
+                    {shopName}
                   </span>
                 </div>
+                <span className="text-[10px] font-mono text-stone-400">
+                  #{resolvedOrder.orderId}
+                </span>
               </div>
 
-              <div className="text-end">
-                <span className="text-[9px] text-stone-400 block font-mono">
-                  {formattedDate}
-                </span>
-                <span className="text-[9px] font-semibold text-stone-600">
-                  Riyadh Atelier
-                </span>
+              <div className="py-5 text-center relative z-10 px-3">
+                <p className="font-serif text-stone-900 text-sm sm:text-base leading-relaxed italic font-medium">
+                  "{primaryGiftNote}"
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-stone-200/80 flex items-center justify-between relative z-10 text-[10px] text-stone-500">
+                <span className="font-mono">{formattedDate}</span>
+                {shopCity && <span className="font-semibold text-stone-600">{shopCity}</span>}
               </div>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* 5. Action Buttons Footer */}
-        <div className="pt-2 flex items-center gap-2">
-          <button
-            onClick={handlePrint}
-            className="flex-1 py-3 px-4 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all"
-          >
-            <Printer className="w-4 h-4" />
-            <span>{isAr ? 'طباعة كرت الإهداء الآن (A6)' : 'Print A6 Gift Card'}</span>
-          </button>
-
-          <button
-            onClick={handleCopyLink}
-            className="py-3 px-3.5 rounded-2xl border border-stone-300 hover:bg-stone-100 text-stone-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95"
-            title={isAr ? 'نسخ رابط الطلب' : 'Copy Order URL'}
-          >
-            {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
-            <span className="hidden sm:inline">{isAr ? 'مشاركة' : 'Share'}</span>
-          </button>
-        </div>
+        {/* Print Footer */}
+        <button
+          type="button"
+          onClick={handlePrint}
+          className="w-full min-h-[46px] px-4 rounded-2xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+        >
+          <Printer className="w-4 h-4" />
+          <span>{isAr ? 'طباعة تذكرة التجهيز وبطاقة الإهداء (A6)' : 'Print Slip & A6 Gift Card'}</span>
+        </button>
       </div>
     </div>
   );
@@ -458,9 +375,12 @@ export default function FloristOrderSlipModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-      <div className="fixed inset-0 bg-black/75 backdrop-blur-md" onClick={onClose} />
-      <div className="relative z-10 w-full flex justify-center">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-4 animate-fade-in"
+      onClick={onClose}
+    >
+      <div className="fixed inset-0 bg-black/75 backdrop-blur-md" />
+      <div onClick={(e) => e.stopPropagation()} className="relative z-10 w-full flex justify-center">
         {content}
       </div>
     </div>

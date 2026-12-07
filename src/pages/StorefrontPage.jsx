@@ -83,6 +83,31 @@ export default function StorefrontPage() {
     };
   }, [slug]);
 
+  const handleOrderLogged = (order) => {
+    if (!shop) return;
+    try {
+      confetti({ particleCount: 35, spread: 50, origin: { y: 0.85 } });
+    } catch {
+      // safe fallback
+    }
+
+    if (shop.id && order) {
+      supabase
+        .from('order_intents')
+        .insert({
+          shop_id: shop.id,
+          estimated_total: Number(order.totalSar || 0),
+          items_summary: (order.items || []).map((i) => ({
+            name: i.titleAr || i.titleEn,
+            price: Number(i.price_sar ?? i.price ?? 0),
+            qty: Number(i.quantity || 1),
+          })),
+        })
+        .then(() => {})
+        .catch(() => {});
+    }
+  };
+
   const handleOrderClick = (bouquet) => {
     if (!shop) return;
     try {
@@ -172,6 +197,7 @@ export default function StorefrontPage() {
       lang={lang}
       mode="public"
       onOrderClick={handleOrderClick}
+      onOrderLogged={handleOrderLogged}
       onToggleLang={toggleLang}
     />
   );

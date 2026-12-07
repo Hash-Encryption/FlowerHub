@@ -183,6 +183,41 @@ export function getThemeDefinition(rawThemeId) {
   return STOREFRONT_THEMES[id] || STOREFRONT_THEMES['botanical-olive'];
 }
 
+export const DEFAULT_ORDER_OPTIONS = {
+  fulfillment_modes: ['pickup', 'delivery', 'gift'],
+  show_timing_picker: true,
+  allow_prep_tweaks: true,
+  allow_gift_note: true,
+  request_photo_before_dispatch: true,
+  enable_quick_addons: false,
+};
+
+export const DEFAULT_QUICK_ADDONS = [
+  {
+    id: 'topper',
+    name_en: 'Gold Acrylic Topper',
+    name_ar: 'تغريسة أكريليك ذهبية',
+    price_sar: 15,
+    enabled: true,
+  },
+  {
+    id: 'balloon',
+    name_en: 'Helium Balloon',
+    name_ar: 'بالون هيليوم',
+    price_sar: 10,
+    enabled: true,
+  },
+  {
+    id: 'chocolate',
+    name_en: 'Mini Chocolate Box',
+    name_ar: 'بوكس شوكولاتة ميني',
+    price_sar: 45,
+    enabled: true,
+  },
+];
+
+const VALID_FULFILLMENT = ['pickup', 'delivery', 'gift'];
+
 export function normalizeStorefrontConfig(raw) {
   const cfg = raw && typeof raw === 'object' ? raw : {};
   const validOrder = Array.isArray(cfg.section_order)
@@ -203,12 +238,43 @@ export function normalizeStorefrontConfig(raw) {
       )
     : [];
 
+  const rawOpts = cfg.order_options && typeof cfg.order_options === 'object' ? cfg.order_options : {};
+  const rawModes = Array.isArray(rawOpts.fulfillment_modes)
+    ? rawOpts.fulfillment_modes.filter((m) => VALID_FULFILLMENT.includes(m))
+    : [];
+  const fulfillment_modes = rawModes.length > 0 ? rawModes : [...DEFAULT_ORDER_OPTIONS.fulfillment_modes];
+
+  const order_options = {
+    fulfillment_modes,
+    show_timing_picker: rawOpts.show_timing_picker !== false,
+    allow_prep_tweaks: rawOpts.allow_prep_tweaks !== false,
+    allow_gift_note: rawOpts.allow_gift_note !== false,
+    request_photo_before_dispatch: rawOpts.request_photo_before_dispatch !== false,
+    enable_quick_addons: Boolean(rawOpts.enable_quick_addons),
+  };
+
+  const quick_addons =
+    Array.isArray(cfg.quick_addons) && cfg.quick_addons.length > 0
+      ? cfg.quick_addons.slice(0, 3).map((a, idx) => {
+          const fallback = DEFAULT_QUICK_ADDONS[idx] || DEFAULT_QUICK_ADDONS[0];
+          return {
+            id: a.id || fallback.id,
+            name_en: a.name_en ?? fallback.name_en,
+            name_ar: a.name_ar ?? fallback.name_ar,
+            price_sar: Number(a.price_sar ?? fallback.price_sar) || 0,
+            enabled: a.enabled !== false,
+          };
+        })
+      : DEFAULT_QUICK_ADDONS.map((a) => ({ ...a }));
+
   return {
     cover_url: cfg.cover_url || null,
     section_order,
     hidden_sections,
     ready_today_title_ar: cfg.ready_today_title_ar || 'جاهز اليوم',
     ready_today_title_en: cfg.ready_today_title_en || 'Ready Today',
+    order_options,
+    quick_addons,
   };
 }
 
@@ -235,4 +301,180 @@ export function buildBouquetWhatsAppMessage({ bouquet, shopName, lang = 'ar' }) 
     return `السلام عليكم، أرغب بطلب باقة "${title}" (${price} ر.س) من ${shopName || 'المتجر'}.`;
   }
   return `Hello ${shopName || 'there'}, I would like to order "${title}" (${price} SAR).`;
+}
+
+export function generateOrderId() {
+  return `FLW-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function formatPair(ar, en, format) {
+  const a = String(ar || '').trim();
+  const e = String(en || '').trim();
+  if (format === 'ar') return a || e;
+  if (format === 'en') return e || a;
+  if (a && e && a.toLowerCase() !== e.toLowerCase()) return `${a} | ${e}`;
+  return a || e;
+}
+
+const FULFILLMENT_LABELS = {
+  pickup: { ar: 'استلام من الفرع', en: 'Store Pickup' },
+  delivery: { ar: 'توصيل', en: 'Delivery' },
+  gift: { ar: 'إهداء لشخص آخر', en: 'Gift Delivery' },
+};
+
+const TIMING_LABELS = {
+  asap: { ar: 'أقرب وقت', en: 'ASAP' },
+  today: { ar: 'اليوم', en: 'Today' },
+  later: { ar: 'غداً / موعد آخر', en: 'Tomorrow / Later' },
+};
+
+const PREP_LABELS = {
+  as_shown: { ar: 'مطابق للصورة', en: 'As Shown in Photo' },
+  tweak: {
+    ar: 'تعديل الألوان/التغليف (يُؤكد بالواتساب)',
+    en: 'Tweak Colors / Wrap (confirm in chat)',
+  },
+};
+
+export function buildWhatsAppOrderMessage(order, shop = {}, format = 'bilingual') {
+  const shopName = formatPair(
+    shop.name_ar || shop.shopNameAr,
+    shop.name_en || shop.shopNameEn,
+    format
+  );
+  const orderId = order?.orderId || generateOrderId();
+  const timestamp =
+    order?.createdAtLabel ||
+    new Date().toLocaleString(format === 'ar' ? 'ar-SA' : 'en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+  const headerTitle =
+    format === 'ar'
+      ? `*طلب جديد* — ${shopName}`
+      : format === 'en'
+        ? `*NEW ORDER* — ${shopName}`
+        : `*طلب جديد | NEW ORDER* — ${shopName}`;
+
+  const lines = [headerTitle, `*#${orderId}* • ${timestamp}`, '━━━━━━━━━━━━━━━━━━', ''];
+
+  const items = order?.items || [];
+  let subtotal = 0;
+
+  items.forEach((item) => {
+    const qty = Number(item.quantity || 1);
+    const unitPrice = Number(item.price_sar ?? item.price ?? 0);
+    const addons = Array.isArray(item.addons) ? item.addons : [];
+    const addonsTotal = addons.reduce((s, a) => s + Number(a.price_sar ?? a.price ?? 0), 0);
+    subtotal += (unitPrice + addonsTotal) * qty;
+
+    const itemTitle = formatPair(item.titleAr || item.name_ar, item.titleEn || item.name_en, format);
+    lines.push(`*${qty}x* ${itemTitle}`);
+    lines.push(`   • ${unitPrice} SAR`);
+
+    if (item.prepMode && PREP_LABELS[item.prepMode]) {
+      lines.push(`   • ${formatPair(PREP_LABELS[item.prepMode].ar, PREP_LABELS[item.prepMode].en, format)}`);
+    }
+
+    if (addons.length > 0) {
+      lines.push(
+        format === 'ar'
+          ? '   • إضافات:'
+          : format === 'en'
+            ? '   • Add-ons:'
+            : '   • إضافات | Add-ons:'
+      );
+      addons.forEach((addon) => {
+        const addonName = formatPair(addon.name_ar || addon.nameAr, addon.name_en || addon.nameEn, format);
+        lines.push(`     + ${addonName} (${Number(addon.price_sar ?? addon.price ?? 0)} SAR)`);
+      });
+    }
+
+    if (item.giftNote && item.giftNote.trim()) {
+      const cardPrefix =
+        format === 'ar' ? 'بطاقة' : format === 'en' ? 'Card' : 'بطاقة | Card';
+      lines.push(`   • ${cardPrefix}: "${item.giftNote.trim()}"`);
+    }
+
+    lines.push('');
+  });
+
+  const handover = order?.handover || {};
+  const modeKey = FULFILLMENT_LABELS[handover.mode] ? handover.mode : 'delivery';
+  const modeText = formatPair(FULFILLMENT_LABELS[modeKey].ar, FULFILLMENT_LABELS[modeKey].en, format);
+  const timingText =
+    handover.timing && TIMING_LABELS[handover.timing]
+      ? ` • ${formatPair(TIMING_LABELS[handover.timing].ar, TIMING_LABELS[handover.timing].en, format)}`
+      : '';
+
+  lines.push('━━━━━━━━━━━━━━━━━━');
+  lines.push(
+    format === 'ar'
+      ? '*الاستلام*'
+      : format === 'en'
+        ? '*HANDOVER*'
+        : '*الاستلام | HANDOVER*'
+  );
+  lines.push(`• ${modeText}${timingText}`);
+
+  const rName = String(handover.recipientName || '').trim();
+  const rPhone = String(handover.recipientPhone || '').trim();
+  if (rName || rPhone) {
+    const recLabel =
+      format === 'ar' ? 'المستلم' : format === 'en' ? 'Recipient' : 'المستلم | Recipient';
+    const recVal = [rName, rPhone].filter(Boolean).join(' — ');
+    lines.push(`• ${recLabel}: ${recVal}`);
+  }
+
+  const area = String(handover.area || '').trim();
+  if (area) {
+    const areaLabel =
+      format === 'ar' ? 'المنطقة' : format === 'en' ? 'Area' : 'المنطقة | Area';
+    lines.push(`• ${areaLabel}: ${area}`);
+  }
+
+  if (handover.requestPhoto) {
+    const photoLine =
+      format === 'ar'
+        ? '• صورة قبل التوصيل ✓'
+        : format === 'en'
+          ? '• Photo before dispatch ✓'
+          : '• صورة قبل التوصيل | Photo before dispatch ✓';
+    lines.push(photoLine);
+  }
+
+  lines.push('');
+  lines.push('━━━━━━━━━━━━━━━━━━');
+
+  const finalTotal = Number(order?.totalSar ?? subtotal);
+  lines.push(
+    format === 'ar'
+      ? `*المجموع: ${finalTotal} ر.س*`
+      : format === 'en'
+        ? `*SUBTOTAL: ${finalTotal} SAR*`
+        : `*المجموع | SUBTOTAL: ${finalTotal} SAR*`
+  );
+
+  if (modeKey !== 'pickup') {
+    lines.push(
+      format === 'ar'
+        ? 'التوصيل: يُحدد بالواتساب'
+        : format === 'en'
+          ? 'Delivery: Confirmed in chat'
+          : 'التوصيل | Delivery: يُحدد بالواتساب | Confirmed in chat'
+    );
+  }
+
+  lines.push(
+    format === 'ar'
+      ? `*الإجمالي: ${finalTotal} ر.س*`
+      : format === 'en'
+        ? `*TOTAL: ${finalTotal} SAR*`
+        : `*الإجمالي | TOTAL: ${finalTotal} SAR*`
+  );
+
+  return lines.join('\n');
 }

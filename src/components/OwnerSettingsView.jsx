@@ -353,6 +353,234 @@ export default function OwnerSettingsView({
           </label>
         </section>
 
+        {/* 2B. ORDER OPTIONS & UPSELLS */}
+        <section className="rounded-3xl bg-white border border-stone-200 p-5 space-y-4">
+          <h2 className="font-bold text-sm text-stone-900">
+            {isAr ? 'خيارات الطلب والإضافات' : 'Order Options & Upsells'}
+          </h2>
+
+          {/* Fulfillment Modes (min 1 selected) */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-stone-600 block">
+              {isAr ? 'طرق الاستلام المتاحة' : 'Fulfillment Modes'}
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'pickup', ar: 'استلام من الفرع', en: 'Pickup' },
+                { id: 'delivery', ar: 'توصيل', en: 'Delivery' },
+                { id: 'gift', ar: 'إهداء لشخص آخر', en: 'Gift Delivery' },
+              ].map((m) => {
+                const modes = draft.storefront_config?.order_options?.fulfillment_modes || [
+                  'pickup',
+                  'delivery',
+                  'gift',
+                ];
+                const active = modes.includes(m.id);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      const next = active
+                        ? modes.length > 1
+                          ? modes.filter((x) => x !== m.id)
+                          : modes
+                        : [...modes, m.id];
+                      onChangeDiscrete((p) => ({
+                        ...p,
+                        storefront_config: {
+                          ...p.storefront_config,
+                          order_options: {
+                            ...p.storefront_config.order_options,
+                            fulfillment_modes: next,
+                          },
+                        },
+                      }));
+                    }}
+                    className={`min-h-[40px] px-2.5 rounded-xl text-xs font-bold border transition-all ${
+                      active
+                        ? 'bg-stone-900 text-white border-stone-900'
+                        : 'bg-stone-50 text-stone-600 border-stone-200'
+                    }`}
+                  >
+                    {isAr ? m.ar : m.en}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Compact Toggle Rows */}
+          <div className="divide-y divide-stone-100 border border-stone-200 rounded-2xl overflow-hidden">
+            {[
+              {
+                key: 'show_timing_picker',
+                ar: 'السؤال عن الوقت المفضل (أقرب وقت / اليوم / غداً)',
+                en: 'Ask preferred time (ASAP / Today / Tomorrow)',
+              },
+              {
+                key: 'allow_prep_tweaks',
+                ar: 'السماح بطلب تعديل الألوان أو التغليف',
+                en: 'Allow color/wrap tweak requests',
+              },
+              {
+                key: 'allow_gift_note',
+                ar: 'إتاحة حقل رسالة بطاقة الإهداء',
+                en: 'Allow gift card note',
+              },
+              {
+                key: 'request_photo_before_dispatch',
+                ar: 'خيار إرسال صورة الباقة قبل التوصيل',
+                en: 'Offer photo before dispatch',
+              },
+            ].map((row) => (
+              <label
+                key={row.key}
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white cursor-pointer hover:bg-stone-50/70"
+              >
+                <span className="text-xs font-semibold text-stone-800">
+                  {isAr ? row.ar : row.en}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.storefront_config?.order_options?.[row.key])}
+                  onChange={(e) =>
+                    onChangeDiscrete((p) => ({
+                      ...p,
+                      storefront_config: {
+                        ...p.storefront_config,
+                        order_options: {
+                          ...p.storefront_config.order_options,
+                          [row.key]: e.target.checked,
+                        },
+                      },
+                    }))
+                  }
+                  className="w-4 h-4 accent-stone-900 shrink-0"
+                />
+              </label>
+            ))}
+          </div>
+
+          {/* Quick Add-ons (3 Upsells) — OFF by default */}
+          <div className="rounded-2xl border border-stone-200 overflow-hidden">
+            <label className="flex items-center justify-between gap-3 p-3.5 bg-stone-50 cursor-pointer">
+              <div>
+                <div className="text-xs font-bold text-stone-900">
+                  {isAr ? 'إضافات سريعة (3 إضافات)' : 'Quick Add-ons (3 Upsells)'}
+                </div>
+                <div className="text-[11px] text-stone-500">
+                  {isAr
+                    ? 'فعّلها فقط إذا كان متجرك يوفر إضافات مثل البالونات أو الشوكولاتة'
+                    : 'Enable only if you stock upsells like toppers, balloons, or chocolates'}
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(draft.storefront_config?.order_options?.enable_quick_addons)}
+                onChange={(e) =>
+                  onChangeDiscrete((p) => ({
+                    ...p,
+                    storefront_config: {
+                      ...p.storefront_config,
+                      order_options: {
+                        ...p.storefront_config.order_options,
+                        enable_quick_addons: e.target.checked,
+                      },
+                    },
+                  }))
+                }
+                className="w-5 h-5 accent-stone-900 shrink-0"
+              />
+            </label>
+
+            {draft.storefront_config?.order_options?.enable_quick_addons && (
+              <div className="p-3.5 bg-white border-t border-stone-200 space-y-2.5">
+                {(draft.storefront_config?.quick_addons || []).map((addon, idx) => (
+                  <div
+                    key={addon.id || idx}
+                    className="p-2.5 rounded-xl border border-stone-200 bg-stone-50/50 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-xs font-bold text-stone-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={addon.enabled !== false}
+                          onChange={(e) =>
+                            onChangeDiscrete((p) => {
+                              const next = [...(p.storefront_config.quick_addons || [])];
+                              next[idx] = { ...next[idx], enabled: e.target.checked };
+                              return {
+                                ...p,
+                                storefront_config: { ...p.storefront_config, quick_addons: next },
+                              };
+                            })
+                          }
+                          className="w-4 h-4 accent-stone-900"
+                        />
+                        <span>{isAr ? `إضافة ${idx + 1}` : `Add-on ${idx + 1}`}</span>
+                      </label>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min="0"
+                          value={addon.price_sar}
+                          onChange={(e) =>
+                            onChangeContinuous((p) => {
+                              const next = [...(p.storefront_config.quick_addons || [])];
+                              next[idx] = { ...next[idx], price_sar: Number(e.target.value) || 0 };
+                              return {
+                                ...p,
+                                storefront_config: { ...p.storefront_config, quick_addons: next },
+                              };
+                            })
+                          }
+                          className="w-20 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-mono text-center"
+                        />
+                        <span className="text-[11px] font-bold text-stone-500">
+                          {isAr ? 'ر.س' : 'SAR'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        value={addon.name_ar}
+                        onChange={(e) =>
+                          onChangeContinuous((p) => {
+                            const next = [...(p.storefront_config.quick_addons || [])];
+                            next[idx] = { ...next[idx], name_ar: e.target.value };
+                            return {
+                              ...p,
+                              storefront_config: { ...p.storefront_config, quick_addons: next },
+                            };
+                          })
+                        }
+                        placeholder={isAr ? 'الاسم بالعربي' : 'Arabic Name'}
+                        className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        value={addon.name_en}
+                        onChange={(e) =>
+                          onChangeContinuous((p) => {
+                            const next = [...(p.storefront_config.quick_addons || [])];
+                            next[idx] = { ...next[idx], name_en: e.target.value };
+                            return {
+                              ...p,
+                              storefront_config: { ...p.storefront_config, quick_addons: next },
+                            };
+                          })
+                        }
+                        placeholder="English Name"
+                        className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* 3. CASHIERS & HARDWARE */}
         <section className="rounded-3xl bg-white border border-stone-200 p-5 space-y-4">
           <div className="flex items-center gap-2">

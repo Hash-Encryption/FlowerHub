@@ -10,6 +10,7 @@ import {
   Eye,
   PauseCircle,
   Globe,
+  ShoppingBag,
 } from 'lucide-react';
 import {
   getThemeDefinition,
@@ -17,8 +18,15 @@ import {
   normalizeMotionStyle,
   normalizeStorefrontConfig,
   sanitizeWhatsAppNumber,
+  buildWhatsAppOrderMessage,
+  generateOrderId,
 } from '../lib/storefrontConfig';
 import CanvasSelectionBar from './CanvasSelectionBar';
+import CustomizeArrangementSheet from './CustomizeArrangementSheet';
+import BagDrawer from './BagDrawer';
+import PostOrderReceiptModal from './PostOrderReceiptModal';
+import WhatsAppOrderPreviewModal from './WhatsAppOrderPreviewModal';
+import FloristOrderSlipModal from './FloristOrderSlipModal';
 
 const FALLBACK_BOUQUET_IMG =
   'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80';
@@ -54,6 +62,8 @@ export default function StorefrontView({
   onSelectSection,
   onSectionAction,
   onOrderClick,
+  onOrderLogged,
+  onEditWhatsApp,
   onToggleLang,
   dockHeight = 340,
   sectionRefs,
@@ -77,6 +87,16 @@ export default function StorefrontView({
 
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [carouselIdx, setCarouselIdx] = useState(0);
+
+  // Ordering, Bag & Receipt state
+  const [activeBouquet, setActiveBouquet] = useState(null);
+  const [bagItems, setBagItems] = useState([]);
+  const [bagHandover, setBagHandover] = useState(null);
+  const [bagOpen, setBagOpen] = useState(false);
+  const [completedOrder, setCompletedOrder] = useState(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [editorTicketOpen, setEditorTicketOpen] = useState(false);
+  const [slipOpen, setSlipOpen] = useState(false);
 
   const shopName = isAr
     ? config.name_ar || config.shopNameAr || 'متجر الزهور'
@@ -142,19 +162,72 @@ export default function StorefrontView({
   );
 
   const handleOrderBouquet = (bouquet) => {
-    if (onOrderClick) {
-      onOrderClick(bouquet);
-      return;
-    }
-    const title = isAr ? bouquet.titleAr : bouquet.titleEn;
-    const msg = isAr
-      ? `السلام عليكم، أرغب بطلب باقة "${title}" (${bouquet.price} ر.س) من ${shopName}.`
-      : `Hello ${shopName}, I would like to order "${title}" (${bouquet.price} SAR).`;
-    const url = cleanPhone
-      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`
-      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    setActiveBouquet(bouquet);
   };
+
+  const finalizeOrder = (items, handover, { clearBag = false } = {}) => {
+    const totalSar = items.reduce((sum, item) => {
+      const unit = Number(item.price_sar ?? item.price ?? 0);
+      const addons = (item.addons || []).reduce((s, a) => s + Number(a.price_sar || 0), 0);
+      return sum + (unit + addons) * Number(item.quantity || 1);
+    }, 0);
+
+    const order = {
+      orderId: generateOrderId(),
+      createdAtLabel: new Date().toLocaleString(isAr ? 'ar-SA' : 'en-US', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      items,
+      handover,
+      totalSar,
+    };
+
+    setCompletedOrder(order);
+    setActiveBouquet(null);
+    setBagOpen(false);
+    if (clearBag) setBagItems([]);
+
+    if (mode === 'public') {
+      onOrderLogged?.(order);
+      const message = buildWhatsAppOrderMessage(order, config, 'bilingual');
+      const url = cleanPhone
+        ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+        : `https://wa.me/?text=${encodeURIComponent(message)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setReceiptOpen(true);
+    } else {
+      setEditorTicketOpen(true);
+    }
+  };
+
+  const handleAddToBag = (item, handover) => {
+    setBagItems((prev) => [...prev, item]);
+    setBagHandover(handover);
+  };
+
+  const handleUpdateBagQty = (itemId, nextQty) => {
+    if (nextQty <= 0) {
+      setBagItems((prev) => prev.filter((i) => i.id !== itemId));
+    } else {
+      setBagItems((prev) =>
+        prev.map((i) => (i.id === itemId ? { ...i, quantity: nextQty } : i))
+      );
+    }
+  };
+
+  const handleRemoveBagItem = (itemId) => {
+    setBagItems((prev) => prev.filter((i) => i.id !== itemId));
+  };
+
+  const bagCount = bagItems.reduce((s, i) => s + Number(i.quantity || 1), 0);
+  const bagTotal = bagItems.reduce((sum, item) => {
+    const unit = Number(item.price_sar ?? item.price ?? 0);
+    const addons = (item.addons || []).reduce((s, a) => s + Number(a.price_sar || 0), 0);
+    return sum + (unit + addons) * Number(item.quantity || 1);
+  }, 0);
 
   const handleGeneralWhatsApp = () => {
     if (onOrderClick) {
@@ -1037,6 +1110,14 @@ export default function StorefrontView({
                     >
                       {isAr ? item.titleAr : item.titleEn}
                     </h3>
+                    {(isAr ? item.descAr : item.descEn || item.descAr) && (
+                      <p
+                        className="text-[11px] line-clamp-2 mt-0.5 leading-snug"
+                        style={{ color: 'var(--sf-muted)' }}
+                      >
+                        {isAr ? item.descAr : item.descEn || item.descAr}
+                      </p>
+                    )}
                     <div className="mt-1 flex items-baseline gap-1">
                       <span
                         className="text-sm sm:text-base font-bold"
@@ -1217,6 +1298,111 @@ export default function StorefrontView({
           )}
         </footer>
       </div>
+
+      {/* FLOATING VIEW BAG BAR (above Sticky WhatsApp Bar / clear of Calm Canvas Dock) */}
+      {bagItems.length > 0 && (
+        <div
+          className="fixed inset-x-0 z-25 px-4 pointer-events-none"
+          style={{
+            bottom: isEditorInteractive
+              ? `${dockHeight + 14}px`
+              : hiddenSet.has('whatsapp_bar')
+                ? 'calc(env(safe-area-inset-bottom, 0px) + 16px)'
+                : 'calc(env(safe-area-inset-bottom, 0px) + 74px)',
+          }}
+        >
+          <div className="max-w-[488px] mx-auto pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => setBagOpen(true)}
+              className="w-full min-h-[46px] px-4 rounded-2xl border shadow-xl font-bold text-xs sm:text-sm flex items-center justify-between gap-2 transition-transform active:scale-98"
+              style={{
+                backgroundColor: 'var(--sf-surface)',
+                color: 'var(--sf-text)',
+                borderColor: 'var(--sf-accent)',
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4" style={{ color: 'var(--sf-accent)' }} />
+                <span>
+                  {isAr ? `عرض السلة (${bagCount})` : `View Bag (${bagCount})`}
+                </span>
+              </span>
+              <span
+                className="px-2.5 py-1 rounded-full text-xs font-extrabold"
+                style={{
+                  backgroundColor: 'var(--sf-accent)',
+                  color: 'var(--sf-accent-text)',
+                }}
+              >
+                {bagTotal} {isAr ? 'ر.س' : 'SAR'}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* CUSTOMIZE ARRANGEMENT SHEET */}
+      <CustomizeArrangementSheet
+        key={activeBouquet?.id || 'closed'}
+        bouquet={activeBouquet}
+        isOpen={Boolean(activeBouquet)}
+        onClose={() => setActiveBouquet(null)}
+        orderOptions={sfConfig.order_options}
+        quickAddons={sfConfig.quick_addons}
+        onInstantWhatsApp={(item, handover) => finalizeOrder([item], handover)}
+        onAddToBag={handleAddToBag}
+        lang={lang}
+      />
+
+      {/* MULTI-ITEM BAG DRAWER */}
+      <BagDrawer
+        key={bagOpen ? 'bag-open' : 'bag-closed'}
+        items={bagItems}
+        initialHandover={bagHandover}
+        isOpen={bagOpen}
+        onClose={() => setBagOpen(false)}
+        orderOptions={sfConfig.order_options}
+        onUpdateQty={handleUpdateBagQty}
+        onRemoveItem={handleRemoveBagItem}
+        onCheckoutAll={(items, handover) =>
+          finalizeOrder(items, handover, { clearBag: true })
+        }
+        lang={lang}
+      />
+
+      {/* POST-ORDER CUSTOMER RECEIPT (Public Storefront) */}
+      <PostOrderReceiptModal
+        isOpen={receiptOpen}
+        onClose={() => setReceiptOpen(false)}
+        order={completedOrder}
+        shop={config}
+        onOpenSlip={() => {
+          setReceiptOpen(false);
+          setSlipOpen(true);
+        }}
+        lang={lang}
+      />
+
+      {/* IN-APP WHATSAPP TICKET PREVIEW (Editor Mode) */}
+      <WhatsAppOrderPreviewModal
+        isOpen={editorTicketOpen}
+        onClose={() => setEditorTicketOpen(false)}
+        order={completedOrder}
+        shop={config}
+        onOpenSlip={() => setSlipOpen(true)}
+        onEditWhatsApp={onEditWhatsApp}
+        lang={lang}
+      />
+
+      {/* STANDALONE SWAPPABLE FLORIST ORDER SLIP & A6 CARD */}
+      <FloristOrderSlipModal
+        isOpen={slipOpen}
+        onClose={() => setSlipOpen(false)}
+        order={completedOrder}
+        shop={config}
+        lang={lang}
+      />
     </div>
   );
 }
