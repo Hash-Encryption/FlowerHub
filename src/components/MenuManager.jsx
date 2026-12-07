@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Plus,
   Pencil,
@@ -68,6 +68,13 @@ export default function MenuManager({
   const [editingCat, setEditingCat] = useState(null);
   const [catForm, setCatForm] = useState({ name_ar: '', name_en: '', is_visible: true });
 
+  const onPauseChangeRef = useRef(onPauseChange);
+  const onMenuChangeRef = useRef(onMenuChange);
+  useEffect(() => {
+    onPauseChangeRef.current = onPauseChange;
+    onMenuChangeRef.current = onMenuChange;
+  }, [onPauseChange, onMenuChange]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -84,7 +91,7 @@ export default function MenuManager({
         setProducts(data?.products || []);
         if (typeof data?.is_paused === 'boolean') {
           setIsPaused(data.is_paused);
-          onPauseChange?.(data.is_paused);
+          onPauseChangeRef.current?.(data.is_paused);
         }
       } else {
         const [{ data: cats, error: cErr }, { data: prods, error: pErr }] = await Promise.all([
@@ -109,11 +116,13 @@ export default function MenuManager({
     } finally {
       setLoading(false);
     }
-  }, [mode, slug, pin, shopId, isAr, onPauseChange]);
+  }, [mode, slug, pin, shopId, isAr]);
 
   useEffect(() => {
     if ((mode === 'cashier' && slug && pin) || (mode === 'owner' && shopId)) {
       loadData();
+    } else {
+      setLoading(false);
     }
   }, [mode, slug, pin, shopId, loadData]);
 
@@ -122,10 +131,10 @@ export default function MenuManager({
   }, [initialPaused]);
 
   useEffect(() => {
-    if (!loading && onMenuChange) {
-      onMenuChange({ products, categories });
+    if (!loading) {
+      onMenuChangeRef.current?.({ products, categories });
     }
-  }, [products, categories, loading, onMenuChange]);
+  }, [products, categories, loading]);
 
   const handleTogglePause = async () => {
     const next = !isPaused;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Loader2,
   ShieldAlert,
@@ -13,18 +13,15 @@ import {
   Palette,
   Layers,
   Sparkles,
-  Package,
-  Store,
   Copy,
   MessageCircle,
-  KeyRound,
-  LogOut,
   ArrowUp,
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ChevronDown,
   ChevronUp,
   X,
-  ExternalLink,
   Download,
   RotateCcw,
   Plus,
@@ -51,6 +48,8 @@ import {
 } from '../components/StylePickers';
 import WhatsAppOrderPreviewModal from '../components/WhatsAppOrderPreviewModal';
 import MenuManager from '../components/MenuManager';
+import OwnerOverviewHub from '../components/OwnerOverviewHub';
+import OwnerSettingsView from '../components/OwnerSettingsView';
 
 const STARTER_BOUQUETS = [
   {
@@ -116,6 +115,7 @@ const EMPTY_DRAFT = shopToDraft({});
 export default function OwnerPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { lang, isAr, toggleLang } = useLang();
 
   const [loading, setLoading] = useState(true);
@@ -127,19 +127,25 @@ export default function OwnerPage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [monthStats, setMonthStats] = useState({ count: 0, totalSar: 0 });
+  const [justLaunched, setJustLaunched] = useState(false);
 
-  // Editor / Onboarding UI state
+  // Onboarding & Editor UI state
   const [onboardStep, setOnboardStep] = useState(1);
   const [showMotionDisclosure, setShowMotionDisclosure] = useState(false);
   const [includeStarterBouquets, setIncludeStarterBouquets] = useState(false);
 
-  const [activeTab, setActiveTab] = useState('style'); // 'style' | 'sections' | 'ready_today' | 'menu' | 'shop'
+  // Strictly 3 tabs in Storefront Editor: 'style' | 'sections' | 'ready_today'
+  const [activeTab, setActiveTab] = useState('style');
   const [detent, setDetent] = useState('half'); // 'peek' | 'half' | 'tall'
   const [dockHeight, setDockHeight] = useState(340);
   const [isPreview, setIsPreview] = useState(false);
   const [selectedSection, setSelectedSection] = useState(null);
 
+  // Unsaved-changes leave confirmation modal
+  const [pendingNavView, setPendingNavView] = useState(null);
+
   const [publishing, setPublishing] = useState(false);
+  const [togglingPause, setTogglingPause] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [togglingProductId, setTogglingProductId] = useState(null);
@@ -152,6 +158,7 @@ export default function OwnerPage() {
   // WhatsApp Preview Modal state
   const [waPreviewOpen, setWaPreviewOpen] = useState(false);
   const [waPreviewMessage, setWaPreviewMessage] = useState('');
+  const [waShowSettingsBtn, setWaShowSettingsBtn] = useState(false);
 
   const sectionRefs = useRef({});
 
@@ -169,6 +176,39 @@ export default function OwnerPage() {
     markPublished,
     discardDraft,
   } = useDraftHistory(slug ? `fh_draft_${slug}` : null, EMPTY_DRAFT);
+
+  const rawView = searchParams.get('view');
+  const activeView = !shop?.onboarding_completed
+    ? 'onboarding'
+    : rawView === 'editor' || rawView === 'menu' || rawView === 'settings' || rawView === 'onboarding'
+      ? rawView
+      : 'overview';
+
+  const navigateToView = useCallback(
+    (nextView, { replace = false } = {}) => {
+      setIsPreview(false);
+      setSelectedSection(null);
+      if (nextView === 'onboarding') setOnboardStep(1);
+      if (nextView === 'overview') {
+        setSearchParams({}, { replace });
+      } else {
+        setSearchParams({ view: nextView }, { replace });
+      }
+      window.scrollTo({ top: 0 });
+    },
+    [setSearchParams]
+  );
+
+  const requestNavigateView = useCallback(
+    (nextView) => {
+      if (activeView === 'editor' && isDirty) {
+        setPendingNavView(nextView);
+        return;
+      }
+      navigateToView(nextView);
+    },
+    [activeView, isDirty, navigateToView]
+  );
 
   const flashToast = useCallback((msg) => {
     setToast(msg);
@@ -264,13 +304,13 @@ export default function OwnerPage() {
     };
   }, [slug, navigate, initFromPublished]);
 
-  // Load fonts when draft theme changes
   useEffect(() => {
     if (draft.theme) loadThemeFonts(draft.theme);
   }, [draft.theme]);
 
-  // Keyboard shortcuts for Undo / Redo
+  // Keyboard shortcuts for Undo / Redo (active in Editor & Onboarding)
   useEffect(() => {
+    if (activeView !== 'editor' && activeView !== 'onboarding') return;
     const onKeyDown = (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
@@ -284,7 +324,7 @@ export default function OwnerPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo]);
+  }, [activeView, undo, redo]);
 
   // Unsaved guard on beforeunload
   useEffect(() => {
@@ -311,6 +351,23 @@ export default function OwnerPage() {
       scrollToSection(sectionId);
     },
     [scrollToSection]
+  );
+
+  const handleOrderPreview = useCallback(
+    (bouquet, { showSettingsButton = false } = {}) => {
+      const shopName = isAr
+        ? draft.name_ar || shop?.name_ar || 'المتجر'
+        : draft.name_en || draft.name_ar || shop?.name_en || shop?.name_ar || 'Store';
+      const msg = bouquet
+        ? buildBouquetWhatsAppMessage({ bouquet, shopName, lang })
+        : isAr
+          ? `السلام عليكم، أرغب بالاستفسار والطلب من ${shopName}.`
+          : `Hello ${shopName}, I would like to place an order.`;
+      setWaPreviewMessage(msg);
+      setWaShowSettingsBtn(showSettingsButton);
+      setWaPreviewOpen(true);
+    },
+    [draft.name_ar, draft.name_en, shop?.name_ar, shop?.name_en, lang, isAr]
   );
 
   const handleSectionAction = useCallback(
@@ -346,18 +403,25 @@ export default function OwnerPage() {
           };
         });
       } else if (action === 'edit') {
-        if (detent === 'peek') setDetent('half');
-        if (!shop?.onboarding_completed) {
+        if (activeView === 'onboarding') {
+          if (detent === 'peek') setDetent('half');
           if (sectionId === 'header') setOnboardStep(2);
           return;
         }
-        if (sectionId === 'header') setActiveTab('style');
-        else if (sectionId === 'ready_today') setActiveTab('ready_today');
-        else if (sectionId === 'menu') setActiveTab('menu');
-        else if (sectionId === 'whatsapp_bar') setActiveTab('shop');
+        if (sectionId === 'header') {
+          setActiveTab('style');
+          if (detent === 'peek') setDetent('half');
+        } else if (sectionId === 'ready_today') {
+          setActiveTab('ready_today');
+          if (detent === 'peek') setDetent('half');
+        } else if (sectionId === 'menu') {
+          requestNavigateView('menu');
+        } else if (sectionId === 'whatsapp_bar') {
+          handleOrderPreview(null, { showSettingsButton: true });
+        }
       }
     },
-    [updateDiscrete, detent, shop?.onboarding_completed]
+    [updateDiscrete, detent, activeView, requestNavigateView, handleOrderPreview]
   );
 
   // Image uploads (compressed WebP -> shop-assets)
@@ -398,7 +462,7 @@ export default function OwnerPage() {
     }
   };
 
-  // Explicit Publish to Supabase
+  // Explicit Publish / Save to Supabase
   const handlePublish = async (extraFields = {}) => {
     if (!shop) return false;
     setPublishing(true);
@@ -457,11 +521,11 @@ export default function OwnerPage() {
 
       setShop(data);
       markPublished(shopToDraft(data));
-      flashToast(isAr ? 'تم نشر التغييرات على المتجر المباشر' : 'Published live to your store');
+      flashToast(isAr ? 'تم حفظ ونشر التغييرات بنجاح' : 'Saved & published live');
       return true;
     } catch (err) {
       flashError(
-        err.message || (isAr ? 'تعذر نشر التغييرات، حاول مرة أخرى.' : 'Failed to publish changes.')
+        err.message || (isAr ? 'تعذر حفظ التغييرات، حاول مرة أخرى.' : 'Failed to save changes.')
       );
       return false;
     } finally {
@@ -469,7 +533,37 @@ export default function OwnerPage() {
     }
   };
 
-  // Launch Store in Onboarding Step 3
+  // 1-Tap Pause / Resume from Owner Hub
+  const handleQuickTogglePause = async () => {
+    if (!shop) return;
+    const next = !shop.is_paused;
+    setTogglingPause(true);
+    try {
+      const { data, error } = await supabase
+        .from('shops')
+        .update({ is_paused: next })
+        .eq('id', shop.id)
+        .select()
+        .single();
+      if (error) throw error;
+      setShop(data);
+      updateDiscrete((prev) => ({ ...prev, is_paused: next }));
+    } catch (err) {
+      flashError(err.message || (isAr ? 'تعذر تحديث حالة المتجر' : 'Failed to update store status'));
+    } finally {
+      setTogglingPause(false);
+    }
+  };
+
+  const handleMenuPauseChange = useCallback(
+    (val) => {
+      setShop((prev) => (prev ? { ...prev, is_paused: val } : prev));
+      updateDiscrete((prev) => ({ ...prev, is_paused: val }));
+    },
+    [updateDiscrete]
+  );
+
+  // Launch Store in Onboarding Step 3 -> lands on Owner Hub
   const handleLaunchStore = async () => {
     if (!shop) return;
     if (includeStarterBouquets && products.length === 0) {
@@ -490,7 +584,8 @@ export default function OwnerPage() {
     const ok = await handlePublish({ onboarding_completed: true });
     if (ok) {
       setIncludeStarterBouquets(false);
-      setActiveTab('style');
+      setJustLaunched(true);
+      navigateToView('overview', { replace: true });
     }
   };
 
@@ -545,29 +640,12 @@ export default function OwnerPage() {
     setCategories(nextCats || []);
   }, []);
 
-  const handleOrderPreview = useCallback(
-    (bouquet) => {
-      const shopName = isAr
-        ? draft.name_ar || shop?.name_ar || 'المتجر'
-        : draft.name_en || draft.name_ar || shop?.name_en || shop?.name_ar || 'Store';
-      const msg = bouquet
-        ? buildBouquetWhatsAppMessage({ bouquet, shopName, lang })
-        : isAr
-          ? `السلام عليكم، أرغب بالاستفسار والطلب من ${shopName}.`
-          : `Hello ${shopName}, I would like to place an order.`;
-      setWaPreviewMessage(msg);
-      setWaPreviewOpen(true);
-    },
-    [draft.name_ar, draft.name_en, shop?.name_ar, shop?.name_en, lang, isAr]
-  );
-
-  // Merge starter preview bouquets ONLY if owner opted in during Step 3 and has 0 products
   const displayBouquets = useMemo(() => {
-    if (!shop?.onboarding_completed && includeStarterBouquets && products.length === 0) {
+    if (activeView === 'onboarding' && includeStarterBouquets && products.length === 0) {
       return STARTER_BOUQUETS.map((b, i) => ({ ...b, id: `starter-${i}` }));
     }
     return products;
-  }, [shop?.onboarding_completed, includeStarterBouquets, products]);
+  }, [activeView, includeStarterBouquets, products]);
 
   if (loading) {
     return (
@@ -599,10 +677,139 @@ export default function OwnerPage() {
     );
   }
 
-  const isOnboarding = !shop.onboarding_completed;
   const isAdminImpersonating = profile?.role === 'super_admin' && shop.owner_id !== user?.id;
+  const BackIcon = isAr ? ArrowRight : ArrowLeft;
+
+  // =========================================================
+  // VIEW 1: OWNER HUB (DEFAULT LANDING VIEW)
+  // =========================================================
+  if (activeView === 'overview') {
+    return (
+      <OwnerOverviewHub
+        shop={shop}
+        products={products}
+        categories={categories}
+        monthStats={monthStats}
+        isAdminImpersonating={isAdminImpersonating}
+        justLaunched={justLaunched}
+        onDismissLaunched={() => setJustLaunched(false)}
+        togglingPause={togglingPause}
+        onTogglePause={handleQuickTogglePause}
+        onNavigateView={navigateToView}
+        onLogout={handleLogout}
+        lang={lang}
+        onToggleLang={toggleLang}
+      />
+    );
+  }
+
+  // =========================================================
+  // VIEW 3: DEDICATED FULL-PAGE MENU VIEW
+  // =========================================================
+  if (activeView === 'menu') {
+    return (
+      <div dir={isAr ? 'rtl' : 'ltr'} className="min-h-[100dvh] bg-[#F8F7F4] text-stone-900">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80">
+          <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigateToView('overview')}
+                className="w-10 h-10 rounded-xl border border-stone-200 bg-white text-stone-800 flex items-center justify-center hover:bg-stone-50 shrink-0"
+                aria-label={isAr ? 'رجوع' : 'Back'}
+              >
+                <BackIcon className="w-4 h-4" />
+              </button>
+              <h1 className="font-bold text-sm sm:text-base text-stone-900 truncate">
+                {isAr ? 'القائمة والباقات' : 'Menu'}
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="min-h-[40px] px-2.5 rounded-xl border border-stone-200 bg-white text-stone-800 text-xs font-bold flex items-center gap-1 hover:bg-stone-50"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>{isAr ? 'EN' : 'عربي'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToView('editor')}
+                className="min-h-[40px] px-3 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center gap-1.5 hover:bg-stone-800"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>{isAr ? 'محرر المتجر' : 'Storefront Editor'}</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="max-w-3xl mx-auto px-4 py-5 pb-16">
+          <MenuManager
+            mode="owner"
+            shopId={shop.id}
+            slug={shop.slug}
+            isPaused={shop.is_paused}
+            onPauseChange={handleMenuPauseChange}
+            onMenuChange={handleMenuChange}
+            lang={lang}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  // =========================================================
+  // VIEW 4: DEDICATED FULL-PAGE SHOP SETTINGS & CASHIERS
+  // =========================================================
+  if (activeView === 'settings') {
+    return (
+      <>
+        <OwnerSettingsView
+          shop={shop}
+          draft={draft}
+          isDirty={isDirty}
+          saving={publishing}
+          toast={toast}
+          errorToast={errorToast}
+          onClearError={() => setErrorToast('')}
+          uploadingLogo={uploadingLogo}
+          uploadingCover={uploadingCover}
+          onLogoUpload={handleLogoUpload}
+          onCoverUpload={handleCoverUpload}
+          onChangeContinuous={updateContinuous}
+          onChangeDiscrete={updateDiscrete}
+          onSave={() => handlePublish()}
+          onBack={() => navigateToView('overview')}
+          onPreviewWhatsApp={() => handleOrderPreview(displayBouquets[0] || null)}
+          newPin={newPin}
+          onNewPinChange={setNewPin}
+          savingPin={savingPin}
+          onSetPin={handleSetPin}
+          onLogout={handleLogout}
+          lang={lang}
+          onToggleLang={toggleLang}
+        />
+
+        <WhatsAppOrderPreviewModal
+          isOpen={waPreviewOpen}
+          onClose={() => setWaPreviewOpen(false)}
+          messageText={waPreviewMessage}
+          phoneNumber={draft.whatsapp_number}
+          shopName={isAr ? draft.name_ar || shop.name_ar : draft.name_en || draft.name_ar || shop.name_ar}
+          lang={lang}
+        />
+      </>
+    );
+  }
+
+  // =========================================================
+  // VIEW 2: STREAMLINED STOREFRONT EDITOR (3 TABS) & ONBOARDING
+  // =========================================================
+  const isOnboarding = activeView === 'onboarding';
   const liveUrl = `${window.location.origin}/${shop.slug}`;
-  const cashierUrl = `${window.location.origin}/${shop.slug}/cashier`;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(liveUrl)}`;
   const greetingText = isAr
     ? `أهلاً بك في ${draft.name_ar || shop.name_ar} 🌸\nتصفح باقاتنا الجاهزة واطلب فوراً عبر الرابط:\n${liveUrl}`
@@ -615,8 +822,6 @@ export default function OwnerPage() {
     { id: 'style', label: isAr ? 'المظهر' : 'Style', icon: Palette, section: 'header' },
     { id: 'sections', label: isAr ? 'الأقسام' : 'Sections', icon: Layers, section: null },
     { id: 'ready_today', label: isAr ? 'جاهز اليوم' : 'Ready Today', icon: Sparkles, section: 'ready_today' },
-    { id: 'menu', label: isAr ? 'القائمة' : 'Menu', icon: Package, section: 'menu' },
-    { id: 'shop', label: isAr ? 'المتجر' : 'Shop', icon: Store, section: 'whatsapp_bar' },
   ];
 
   return (
@@ -624,12 +829,23 @@ export default function OwnerPage() {
       {/* FLOATING TOP UTILITY BAR (z-40) */}
       {!isPreview && (
         <header className="fixed top-0 inset-x-0 z-40 px-2.5 sm:px-4 pt-2 pointer-events-none">
-          <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-white/88 backdrop-blur-md border border-stone-200/90 shadow-md px-2.5 sm:px-3 py-1.5 flex items-center justify-between gap-2">
-            {/* Start side: Shop pill + Sync Status + Mode */}
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-white/90 backdrop-blur-md border border-stone-200/90 shadow-md px-2 sm:px-3 py-1.5 flex items-center justify-between gap-1.5">
+            {/* Start side: Back Button + Shop Name + Sync Status */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              {shop.onboarding_completed && (
+                <button
+                  type="button"
+                  onClick={() => requestNavigateView('overview')}
+                  aria-label={isAr ? 'العودة للوحة التحكم' : 'Back to Owner Hub'}
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-stone-200 bg-white text-stone-800 flex items-center justify-center hover:bg-stone-50 shrink-0"
+                >
+                  <BackIcon className="w-4 h-4" />
+                </button>
+              )}
+
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-xs sm:text-sm text-stone-900 truncate max-w-[110px] sm:max-w-[160px]">
+                  <span className="font-bold text-xs sm:text-sm text-stone-900 truncate max-w-[90px] sm:max-w-[150px]">
                     {isAr ? draft.name_ar || shop.slug : draft.name_en || draft.name_ar || shop.slug}
                   </span>
                   {isOnboarding ? (
@@ -647,7 +863,7 @@ export default function OwnerPage() {
                       {isDirty
                         ? isAr
                           ? 'غير منشور'
-                          : 'Unpublished changes'
+                          : 'Unpublished'
                         : isAr
                           ? 'مباشر'
                           : 'Live'}
@@ -655,14 +871,6 @@ export default function OwnerPage() {
                   )}
                 </div>
               </div>
-              {isAdminImpersonating && (
-                <Link
-                  to="/admin"
-                  className="hidden sm:inline-flex px-2 py-1 rounded-lg bg-amber-300 text-stone-950 text-[10px] font-bold"
-                >
-                  Admin
-                </Link>
-              )}
             </div>
 
             {/* End side: Undo, Redo, EN/AR, Preview, Publish */}
@@ -672,8 +880,7 @@ export default function OwnerPage() {
                 onClick={undo}
                 disabled={!canUndo}
                 aria-label={isAr ? 'تراجع' : 'Undo'}
-                title={isAr ? 'تراجع (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="w-9 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -682,8 +889,7 @@ export default function OwnerPage() {
                 onClick={redo}
                 disabled={!canRedo}
                 aria-label={isAr ? 'إعادة' : 'Redo'}
-                title={isAr ? 'إعادة (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="w-9 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-stone-700 hover:bg-stone-100 disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
                 <Redo2 className="w-4 h-4" />
               </button>
@@ -692,7 +898,7 @@ export default function OwnerPage() {
                 type="button"
                 onClick={toggleLang}
                 aria-label="Toggle language"
-                className="min-h-[40px] sm:min-h-[44px] px-2.5 rounded-xl border border-stone-200 bg-white text-stone-800 text-xs font-bold flex items-center gap-1 hover:bg-stone-50 transition-colors"
+                className="min-h-[40px] sm:min-h-[44px] px-2 rounded-xl border border-stone-200 bg-white text-stone-800 text-xs font-bold flex items-center gap-1 hover:bg-stone-50"
               >
                 <Globe className="w-3.5 h-3.5" />
                 <span>{isAr ? 'EN' : 'عربي'}</span>
@@ -705,8 +911,7 @@ export default function OwnerPage() {
                   setSelectedSection(null);
                 }}
                 aria-label={isAr ? 'معاينة المتجر' : 'Preview storefront'}
-                title={isAr ? 'معاينة كاملة' : 'Preview Mode'}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-stone-200 bg-white text-stone-800 flex items-center justify-center hover:bg-stone-50 transition-colors"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border border-stone-200 bg-white text-stone-800 flex items-center justify-center hover:bg-stone-50"
               >
                 <Eye className="w-4 h-4" />
               </button>
@@ -729,7 +934,6 @@ export default function OwnerPage() {
             </div>
           </div>
 
-          {/* Inline Toasts */}
           {toast && (
             <div className="max-w-md mx-auto mt-2 pointer-events-auto rounded-xl bg-emerald-950 text-white px-4 py-2 text-xs font-bold text-center shadow-lg">
               {toast}
@@ -746,13 +950,13 @@ export default function OwnerPage() {
         </header>
       )}
 
-      {/* PREVIEW MODE FLOATING EXIT PILL */}
+      {/* PREVIEW MODE EXIT PILL */}
       {isPreview && (
         <div className="fixed top-3 inset-x-0 z-40 flex justify-center pointer-events-none px-4">
           <button
             type="button"
             onClick={() => setIsPreview(false)}
-            className="pointer-events-auto min-h-[44px] px-5 rounded-full bg-stone-900/95 text-white text-xs font-bold shadow-xl border border-white/15 backdrop-blur-md flex items-center gap-2 hover:bg-stone-800 transition-colors"
+            className="pointer-events-auto min-h-[44px] px-5 rounded-full bg-stone-900/95 text-white text-xs font-bold shadow-xl border border-white/15 backdrop-blur-md flex items-center gap-2 hover:bg-stone-800"
           >
             <EyeOff className="w-4 h-4" />
             <span>{isAr ? 'العودة للمحرر' : 'Back to Editor'}</span>
@@ -772,7 +976,7 @@ export default function OwnerPage() {
           selectedSection={selectedSection}
           onSelectSection={handleSelectSection}
           onSectionAction={handleSectionAction}
-          onOrderClick={handleOrderPreview}
+          onOrderClick={(b) => handleOrderPreview(b, { showSettingsButton: true })}
           dockHeight={dockHeight}
           sectionRefs={sectionRefs}
         />
@@ -824,7 +1028,8 @@ export default function OwnerPage() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              /* Strictly 3 Tabs in a clean 3-column grid (zero horizontal overflow) */
+              <div className="grid grid-cols-3 gap-1.5">
                 {editorTabs.map((t) => {
                   const Icon = t.icon;
                   const active = activeTab === t.id;
@@ -841,14 +1046,14 @@ export default function OwnerPage() {
                           scrollToSection(t.section);
                         }
                       }}
-                      className={`min-h-[38px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors ${
+                      className={`min-h-[40px] px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
                         active
                           ? 'bg-stone-900 text-white'
                           : 'bg-stone-100/80 text-stone-600 hover:bg-stone-200/70'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
-                      <span>{t.label}</span>
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{t.label}</span>
                     </button>
                   );
                 })}
@@ -856,7 +1061,7 @@ export default function OwnerPage() {
             )
           }
         >
-          {/* Stale localStorage draft recovery banner */}
+          {/* Stale localStorage draft banner */}
           {hasStaleLocalDraft && isDirty && (
             <div className="mb-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2">
               <span>
@@ -875,22 +1080,14 @@ export default function OwnerPage() {
             </div>
           )}
 
-          {/* ================================================= */}
-          {/* ONBOARDING MODE (3 STEPS)                         */}
-          {/* ================================================= */}
+          {/* ONBOARDING MODE (3 STEPS) */}
           {isOnboarding ? (
             <div className="space-y-4 pb-4">
               {onboardStep === 1 && (
                 <div className="space-y-3">
-                  {/* Logo & Cover Uploads */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <label className="cursor-pointer rounded-2xl border border-dashed border-stone-300 p-2.5 flex items-center gap-2.5 hover:bg-stone-50">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleLogoUpload}
-                        className="hidden"
-                      />
+                      <input type="file" accept="image/*" onChange={handleLogoUpload} className="hidden" />
                       <div className="w-11 h-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
                         {draft.logo_url ? (
                           <img src={draft.logo_url} alt="" className="w-full h-full object-cover" />
@@ -900,51 +1097,26 @@ export default function OwnerPage() {
                       </div>
                       <div className="min-w-0 text-xs">
                         <div className="font-bold text-stone-800 truncate">
-                          {uploadingLogo
-                            ? isAr
-                              ? 'جاري الرفع...'
-                              : 'Uploading...'
-                            : isAr
-                              ? 'الشعار'
-                              : 'Logo'}
+                          {uploadingLogo ? (isAr ? 'جاري الرفع...' : 'Uploading...') : isAr ? 'الشعار' : 'Logo'}
                         </div>
-                        <div className="text-[10px] text-stone-500">
-                          {isAr ? 'اختياري' : 'Optional'}
-                        </div>
+                        <div className="text-[10px] text-stone-500">{isAr ? 'اختياري' : 'Optional'}</div>
                       </div>
                     </label>
 
                     <label className="cursor-pointer rounded-2xl border border-dashed border-stone-300 p-2.5 flex items-center gap-2.5 hover:bg-stone-50">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleCoverUpload}
-                        className="hidden"
-                      />
+                      <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
                       <div className="w-11 h-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
                         {sfConfig.cover_url ? (
-                          <img
-                            src={sfConfig.cover_url}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
+                          <img src={sfConfig.cover_url} alt="" className="w-full h-full object-cover" />
                         ) : (
                           <Upload className="w-4 h-4 text-stone-400" />
                         )}
                       </div>
                       <div className="min-w-0 text-xs">
                         <div className="font-bold text-stone-800 truncate">
-                          {uploadingCover
-                            ? isAr
-                              ? 'جاري الرفع...'
-                              : 'Uploading...'
-                            : isAr
-                              ? 'صورة الغلاف'
-                              : 'Cover Photo'}
+                          {uploadingCover ? (isAr ? 'جاري الرفع...' : 'Uploading...') : isAr ? 'صورة الغلاف' : 'Cover Photo'}
                         </div>
-                        <div className="text-[10px] text-stone-500">
-                          {isAr ? 'اختياري' : 'Optional'}
-                        </div>
+                        <div className="text-[10px] text-stone-500">{isAr ? 'اختياري' : 'Optional'}</div>
                       </div>
                     </label>
                   </div>
@@ -956,9 +1128,7 @@ export default function OwnerPage() {
                       </label>
                       <input
                         value={draft.name_ar}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, name_ar: e.target.value }))
-                        }
+                        onChange={(e) => updateContinuous((p) => ({ ...p, name_ar: e.target.value }))}
                         placeholder={isAr ? 'مثال: دار الورد' : 'e.g. دار الورد'}
                         className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
                       />
@@ -969,9 +1139,7 @@ export default function OwnerPage() {
                       </label>
                       <input
                         value={draft.name_en}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, name_en: e.target.value }))
-                        }
+                        onChange={(e) => updateContinuous((p) => ({ ...p, name_en: e.target.value }))}
                         placeholder="e.g. Maison des Fleurs"
                         className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
                       />
@@ -985,9 +1153,7 @@ export default function OwnerPage() {
                       </label>
                       <input
                         value={draft.tagline_ar}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, tagline_ar: e.target.value }))
-                        }
+                        onChange={(e) => updateContinuous((p) => ({ ...p, tagline_ar: e.target.value }))}
                         placeholder={isAr ? 'تنسيق زهور طبيعية فاخرة' : 'Arabic tagline'}
                         className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                       />
@@ -998,9 +1164,7 @@ export default function OwnerPage() {
                       </label>
                       <input
                         value={draft.tagline_en}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, tagline_en: e.target.value }))
-                        }
+                        onChange={(e) => updateContinuous((p) => ({ ...p, tagline_en: e.target.value }))}
                         placeholder="Artisanal blooms & same-day delivery"
                         className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs"
                       />
@@ -1013,9 +1177,7 @@ export default function OwnerPage() {
                     </label>
                     <input
                       value={draft.whatsapp_number}
-                      onChange={(e) =>
-                        updateContinuous((prev) => ({ ...prev, whatsapp_number: e.target.value }))
-                      }
+                      onChange={(e) => updateContinuous((p) => ({ ...p, whatsapp_number: e.target.value }))}
                       placeholder="966500000000"
                       dir="ltr"
                       className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm font-mono"
@@ -1044,7 +1206,7 @@ export default function OwnerPage() {
                     </p>
                     <ThemePicker
                       value={draft.theme}
-                      onChange={(id) => updateDiscrete((prev) => ({ ...prev, theme: id }))}
+                      onChange={(id) => updateDiscrete((p) => ({ ...p, theme: id }))}
                       lang={lang}
                     />
                   </div>
@@ -1056,14 +1218,13 @@ export default function OwnerPage() {
                     <HeaderLayoutPicker
                       value={draft.hero_style}
                       onChange={(id) => {
-                        updateDiscrete((prev) => ({ ...prev, hero_style: id }));
+                        updateDiscrete((p) => ({ ...p, hero_style: id }));
                         scrollToSection('header');
                       }}
                       lang={lang}
                     />
                   </div>
 
-                  {/* Collapsed Disclosure by Default for Ready Today Display Style */}
                   <div className="rounded-2xl border border-stone-200 overflow-hidden">
                     <button
                       type="button"
@@ -1071,22 +1232,16 @@ export default function OwnerPage() {
                       className="w-full px-3.5 py-2.5 bg-stone-50 flex items-center justify-between text-xs font-bold text-stone-700"
                     >
                       <span>
-                        {isAr
-                          ? 'اختياري: نمط عرض "جاهز اليوم"'
-                          : 'Optional: Ready Today Display Style'}
+                        {isAr ? 'اختياري: نمط عرض "جاهز اليوم"' : 'Optional: Ready Today Display Style'}
                       </span>
-                      {showMotionDisclosure ? (
-                        <ChevronUp className="w-4 h-4" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" />
-                      )}
+                      {showMotionDisclosure ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                     </button>
                     {showMotionDisclosure && (
                       <div className="p-3 bg-white border-t border-stone-100">
                         <MotionStylePicker
                           value={draft.motion_style}
                           onChange={(id) => {
-                            updateDiscrete((prev) => ({ ...prev, motion_style: id }));
+                            updateDiscrete((p) => ({ ...p, motion_style: id }));
                             scrollToSection('ready_today');
                           }}
                           lang={lang}
@@ -1116,7 +1271,6 @@ export default function OwnerPage() {
 
               {onboardStep === 3 && (
                 <div className="space-y-4">
-                  {/* Launch Kit Card */}
                   <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 flex flex-col sm:flex-row items-center gap-4">
                     <img
                       src={qrUrl}
@@ -1136,11 +1290,7 @@ export default function OwnerPage() {
                           onClick={() => copyText('liveUrl', liveUrl)}
                           className="px-3 py-1.5 rounded-xl bg-white border border-stone-300 text-xs font-bold flex items-center gap-1.5"
                         >
-                          {copiedKey === 'liveUrl' ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
+                          {copiedKey === 'liveUrl' ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>{isAr ? 'نسخ الرابط' : 'Copy Link'}</span>
                         </button>
                         <a
@@ -1171,31 +1321,18 @@ export default function OwnerPage() {
                     onClick={() => copyText('greeting', greetingText)}
                     className="w-full min-h-[44px] rounded-xl border border-stone-300 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-stone-50"
                   >
-                    {copiedKey === 'greeting' ? (
-                      <Check className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                    <span>
-                      {isAr
-                        ? 'نسخ رسالة الترحيب التلقائية للواتساب'
-                        : 'Copy WhatsApp Auto-Greeting'}
-                    </span>
+                    {copiedKey === 'greeting' ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                    <span>{isAr ? 'نسخ رسالة الترحيب التلقائية للواتساب' : 'Copy WhatsApp Auto-Greeting'}</span>
                   </button>
 
-                  {/* Optional Starter Sample Bouquets Toggle (default OFF) */}
                   {products.length === 0 && (
                     <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-stone-200 bg-white cursor-pointer">
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-stone-900">
-                          {isAr
-                            ? 'إضافة 3 باقات تجريبية كنموذج أولي (اختياري)'
-                            : 'Add 3 starter sample bouquets (optional)'}
+                          {isAr ? 'إضافة 3 باقات تجريبية كنموذج أولي (اختياري)' : 'Add 3 starter sample bouquets (optional)'}
                         </div>
                         <div className="text-[11px] text-stone-500">
-                          {isAr
-                            ? 'يمكنك تعديلها أو حذفها لاحقاً في أي وقت'
-                            : 'Off by default — toggle on to preview & seed sample items'}
+                          {isAr ? 'يمكنك تعديلها أو حذفها لاحقاً في أي وقت' : 'Off by default — toggle on to preview & seed sample items'}
                         </div>
                       </div>
                       <input
@@ -1229,9 +1366,7 @@ export default function OwnerPage() {
               )}
             </div>
           ) : (
-            /* ================================================= */
-            /* FULL EDITOR MODE (5 TABS)                         */
-            /* ================================================= */
+            /* STREAMLINED 3-TAB FULL EDITOR */
             <div className="pb-6">
               {/* TAB 1: STYLE */}
               {activeTab === 'style' && (
@@ -1242,7 +1377,7 @@ export default function OwnerPage() {
                     </p>
                     <ThemePicker
                       value={draft.theme}
-                      onChange={(id) => updateDiscrete((prev) => ({ ...prev, theme: id }))}
+                      onChange={(id) => updateDiscrete((p) => ({ ...p, theme: id }))}
                       lang={lang}
                     />
                   </div>
@@ -1254,11 +1389,46 @@ export default function OwnerPage() {
                     <HeaderLayoutPicker
                       value={draft.hero_style}
                       onChange={(id) => {
-                        updateDiscrete((prev) => ({ ...prev, hero_style: id }));
+                        updateDiscrete((p) => ({ ...p, hero_style: id }));
                         scrollToSection('header');
                       }}
                       lang={lang}
                     />
+                  </div>
+
+                  {/* Quick Cover Image Upload */}
+                  <div>
+                    <p className="text-xs font-bold text-stone-700 mb-2">
+                      {isAr ? 'صورة الغلاف' : 'Cover Photo'}
+                    </p>
+                    <label className="cursor-pointer rounded-2xl border border-dashed border-stone-300 p-3 flex items-center gap-3 hover:bg-stone-50">
+                      <input type="file" accept="image/*" onChange={handleCoverUpload} className="hidden" />
+                      <div className="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
+                        {sfConfig.cover_url ? (
+                          <img src={sfConfig.cover_url} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                          <Upload className="w-4 h-4 text-stone-400" />
+                        )}
+                      </div>
+                      <div className="text-xs">
+                        <div className="font-bold text-stone-900">
+                          {uploadingCover
+                            ? isAr
+                              ? 'جاري رفع الصورة...'
+                              : 'Uploading cover...'
+                            : sfConfig.cover_url
+                              ? isAr
+                                ? 'تغيير صورة الغلاف'
+                                : 'Change Cover Photo'
+                              : isAr
+                                ? 'رفع صورة غلاف للمتجر'
+                                : 'Upload Cover Photo'}
+                        </div>
+                        <div className="text-[11px] text-stone-500">
+                          {isAr ? 'تظهر في نمط الغلاف الكامل والبطاقة المدمجة' : 'Displayed in Full Cover & Compact Card'}
+                        </div>
+                      </div>
+                    </label>
                   </div>
 
                   <div>
@@ -1268,11 +1438,24 @@ export default function OwnerPage() {
                     <MotionStylePicker
                       value={draft.motion_style}
                       onChange={(id) => {
-                        updateDiscrete((prev) => ({ ...prev, motion_style: id }));
+                        updateDiscrete((p) => ({ ...p, motion_style: id }));
                         scrollToSection('ready_today');
                       }}
                       lang={lang}
                     />
+                  </div>
+
+                  {/* Subtle redirect to Shop Settings */}
+                  <div className="pt-2 border-t border-stone-100 text-center">
+                    <button
+                      type="button"
+                      onClick={() => requestNavigateView('settings')}
+                      className="text-xs font-semibold text-stone-500 hover:text-stone-900 transition-colors"
+                    >
+                      {isAr
+                        ? 'تريد تعديل اسم المتجر أو الشعار أو رقم الواتساب؟ افتح إعدادات المتجر ←'
+                        : 'Looking to edit shop name, logo, or WhatsApp? Open Shop Settings →'}
+                    </button>
                   </div>
                 </div>
               )}
@@ -1453,13 +1636,7 @@ export default function OwnerPage() {
                           : 'bg-emerald-700 text-white'
                       }`}
                     >
-                      {hiddenSet.has('ready_today')
-                        ? isAr
-                          ? 'مخفي'
-                          : 'Hidden'
-                        : isAr
-                          ? 'ظاهر'
-                          : 'Visible'}
+                      {hiddenSet.has('ready_today') ? (isAr ? 'مخفي' : 'Hidden') : isAr ? 'ظاهر' : 'Visible'}
                     </button>
                   </div>
 
@@ -1471,10 +1648,10 @@ export default function OwnerPage() {
                       <input
                         value={sfConfig.ready_today_title_ar}
                         onChange={(e) =>
-                          updateContinuous((prev) => ({
-                            ...prev,
+                          updateContinuous((p) => ({
+                            ...p,
                             storefront_config: {
-                              ...prev.storefront_config,
+                              ...p.storefront_config,
                               ready_today_title_ar: e.target.value,
                             },
                           }))
@@ -1489,10 +1666,10 @@ export default function OwnerPage() {
                       <input
                         value={sfConfig.ready_today_title_en}
                         onChange={(e) =>
-                          updateContinuous((prev) => ({
-                            ...prev,
+                          updateContinuous((p) => ({
+                            ...p,
                             storefront_config: {
-                              ...prev.storefront_config,
+                              ...p.storefront_config,
                               ready_today_title_en: e.target.value,
                             },
                           }))
@@ -1508,7 +1685,7 @@ export default function OwnerPage() {
                     </p>
                     <MotionStylePicker
                       value={draft.motion_style}
-                      onChange={(id) => updateDiscrete((prev) => ({ ...prev, motion_style: id }))}
+                      onChange={(id) => updateDiscrete((p) => ({ ...p, motion_style: id }))}
                       lang={lang}
                     />
                   </div>
@@ -1524,17 +1701,19 @@ export default function OwnerPage() {
                     </div>
 
                     {products.length === 0 ? (
-                      <div className="p-4 rounded-2xl border border-dashed border-stone-300 text-center space-y-2">
+                      <div className="p-4 rounded-2xl border border-dashed border-stone-300 text-center space-y-2.5">
                         <p className="text-xs text-stone-500">
-                          {isAr ? 'أضف باقاتك أولاً من تبويب القائمة.' : 'Add bouquets in the Menu tab first.'}
+                          {isAr
+                            ? 'لا توجد باقات في قائمتك بعد.'
+                            : 'You have no bouquets in your menu yet.'}
                         </p>
                         <button
                           type="button"
-                          onClick={() => setActiveTab('menu')}
-                          className="px-3.5 py-1.5 rounded-xl bg-stone-900 text-white text-xs font-bold inline-flex items-center gap-1"
+                          onClick={() => requestNavigateView('menu')}
+                          className="px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold inline-flex items-center gap-1.5"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          <span>{isAr ? 'الانتقال للقائمة' : 'Go to Menu'}</span>
+                          <span>{isAr ? 'أضف باقات في القائمة ←' : 'Add bouquets in Menu →'}</span>
                         </button>
                       </div>
                     ) : (
@@ -1568,415 +1747,71 @@ export default function OwnerPage() {
                   </div>
                 </div>
               )}
-
-              {/* TAB 4: MENU (Relational Supabase Sync) */}
-              {activeTab === 'menu' && (
-                <div className="space-y-3">
-                  <div className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-[11px] font-medium text-stone-600 flex items-center justify-between">
-                    <span>
-                      {isAr
-                        ? 'تغييرات القائمة والتصنيفات تُحفظ تلقائياً وتظهر مباشرة في المتجر.'
-                        : 'Menu changes save automatically and update the live preview immediately.'}
-                    </span>
-                  </div>
-                  <MenuManager
-                    mode="owner"
-                    shopId={shop.id}
-                    slug={shop.slug}
-                    isPaused={draft.is_paused}
-                    onPauseChange={(val) =>
-                      updateDiscrete((prev) => ({ ...prev, is_paused: val }))
-                    }
-                    onMenuChange={handleMenuChange}
-                    lang={lang}
-                  />
-                </div>
-              )}
-
-              {/* TAB 5: SHOP (All Existing Owner Settings Preserved) */}
-              {activeTab === 'shop' && (
-                <div className="space-y-5">
-                  {/* Live Store Link & WhatsApp Order Preview */}
-                  <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-stone-800">
-                        {isAr ? 'رابط المتجر المباشر' : 'Live Store URL'}
-                      </span>
-                      <Link
-                        to={`/${shop.slug}`}
-                        target="_blank"
-                        className="text-xs font-bold text-emerald-800 flex items-center gap-1 hover:underline"
-                      >
-                        <span>{isAr ? 'فتح المتجر' : 'Open Live'}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        readOnly
-                        value={liveUrl}
-                        dir="ltr"
-                        className="flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => copyText('shopLive', liveUrl)}
-                        className="min-h-[38px] px-3 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center gap-1"
-                      >
-                        {copiedKey === 'shopLive' ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isAr ? 'نسخ' : 'Copy'}</span>
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleOrderPreview(displayBouquets[0] || null)}
-                      className="w-full min-h-[42px] rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      <span>
-                        {isAr ? 'معاينة رسالة طلب الواتساب' : 'Preview WhatsApp Order'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Logo & Cover Uploads */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <label className="cursor-pointer rounded-2xl border border-dashed border-stone-300 p-2.5 flex items-center gap-2.5 hover:bg-stone-50">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleLogoUpload}
-                        className="hidden"
-                      />
-                      <div className="w-11 h-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
-                        {draft.logo_url ? (
-                          <img src={draft.logo_url} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <Upload className="w-4 h-4 text-stone-400" />
-                        )}
-                      </div>
-                      <div className="text-xs font-bold text-stone-800 truncate">
-                        {uploadingLogo
-                          ? isAr
-                            ? 'جاري الرفع...'
-                            : 'Uploading...'
-                          : isAr
-                            ? 'تغيير الشعار'
-                            : 'Change Logo'}
-                      </div>
-                    </label>
-
-                    <label className="cursor-pointer rounded-2xl border border-dashed border-stone-300 p-2.5 flex items-center gap-2.5 hover:bg-stone-50">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleCoverUpload}
-                        className="hidden"
-                      />
-                      <div className="w-11 h-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
-                        {sfConfig.cover_url ? (
-                          <img
-                            src={sfConfig.cover_url}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <Upload className="w-4 h-4 text-stone-400" />
-                        )}
-                      </div>
-                      <div className="text-xs font-bold text-stone-800 truncate">
-                        {uploadingCover
-                          ? isAr
-                            ? 'جاري الرفع...'
-                            : 'Uploading...'
-                          : isAr
-                            ? 'صورة الغلاف'
-                            : 'Cover Photo'}
-                      </div>
-                    </label>
-                  </div>
-
-                  {/* Shop Profile Fields */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'اسم المتجر بالعربي *' : 'Arabic Name *'}
-                      </label>
-                      <input
-                        value={draft.name_ar}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, name_ar: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'الاسم بالإنجليزي' : 'English Name'}
-                      </label>
-                      <input
-                        value={draft.name_en}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, name_en: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'نبذة قصيرة (عربي)' : 'Tagline (Arabic)'}
-                      </label>
-                      <input
-                        value={draft.tagline_ar}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, tagline_ar: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'نبذة قصيرة (إنجليزي)' : 'Tagline (English)'}
-                      </label>
-                      <input
-                        value={draft.tagline_en}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, tagline_en: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'رقم الواتساب' : 'WhatsApp Number'}
-                      </label>
-                      <input
-                        value={draft.whatsapp_number}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, whatsapp_number: e.target.value }))
-                        }
-                        dir="ltr"
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'المدينة' : 'City'}
-                      </label>
-                      <input
-                        value={draft.city}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, city: e.target.value }))
-                        }
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'وقت التجهيز' : 'Prep Time'}
-                      </label>
-                      <input
-                        value={draft.prep_time_text}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, prep_time_text: e.target.value }))
-                        }
-                        placeholder={isAr ? 'مثال: 30 دقيقة' : 'e.g. 30 mins'}
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'ملاحظة التوصيل' : 'Delivery Note'}
-                      </label>
-                      <input
-                        value={draft.delivery_note}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, delivery_note: e.target.value }))
-                        }
-                        placeholder={isAr ? 'توصيل خلال ساعتين' : 'Same-day delivery'}
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'ساعات العمل' : 'Working Hours'}
-                      </label>
-                      <input
-                        value={draft.working_hours}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, working_hours: e.target.value }))
-                        }
-                        placeholder={isAr ? '9 ص - 11 م' : '9 AM - 11 PM'}
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'رابط خرائط قوقل' : 'Google Maps URL'}
-                      </label>
-                      <input
-                        value={draft.maps_url}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, maps_url: e.target.value }))
-                        }
-                        placeholder="https://maps.app.goo.gl/..."
-                        dir="ltr"
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                        {isAr ? 'رابط انستغرام' : 'Instagram URL'}
-                      </label>
-                      <input
-                        value={draft.instagram_url}
-                        onChange={(e) =>
-                          updateContinuous((prev) => ({ ...prev, instagram_url: e.target.value }))
-                        }
-                        placeholder="https://instagram.com/yourshop"
-                        dir="ltr"
-                        className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Operational Toggles */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <label className="flex items-center justify-between p-3 rounded-2xl border border-stone-200 bg-white cursor-pointer">
-                      <span className="text-xs font-bold text-stone-800">
-                        {isAr ? 'وضع الانشغال (مؤقت)' : 'Busy Mode (Paused)'}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={draft.is_paused}
-                        onChange={(e) =>
-                          updateDiscrete((prev) => ({ ...prev, is_paused: e.target.checked }))
-                        }
-                        className="w-4 h-4 accent-stone-900"
-                      />
-                    </label>
-
-                    <label className="flex items-center justify-between p-3 rounded-2xl border border-stone-200 bg-white cursor-pointer">
-                      <span className="text-xs font-bold text-stone-800">
-                        {isAr ? 'تفعيل الطابعة الحرارية' : 'Thermal Printer'}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={draft.enable_thermal_printer}
-                        onChange={(e) =>
-                          updateDiscrete((prev) => ({
-                            ...prev,
-                            enable_thermal_printer: e.target.checked,
-                          }))
-                        }
-                        className="w-4 h-4 accent-stone-900"
-                      />
-                    </label>
-                  </div>
-
-                  {/* Cashier Portal & PIN */}
-                  <div className="p-4 rounded-2xl border border-stone-200 bg-stone-50 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
-                      <KeyRound className="w-4 h-4" />
-                      <span>{isAr ? 'بوابة الكاشير والرمز (PIN)' : 'Cashier Portal & Staff PIN'}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        readOnly
-                        value={cashierUrl}
-                        dir="ltr"
-                        className="flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => copyText('cashier', cashierUrl)}
-                        className="px-3 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center gap-1"
-                      >
-                        {copiedKey === 'cashier' ? (
-                          <Check className="w-3.5 h-3.5" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isAr ? 'نسخ' : 'Copy'}</span>
-                      </button>
-                    </div>
-                    <form onSubmit={handleSetPin} className="flex items-center gap-2">
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        minLength={4}
-                        required
-                        value={newPin}
-                        onChange={(e) => setNewPin(e.target.value)}
-                        placeholder={isAr ? 'رمز جديد (4-6 أرقام)' : 'New 4-6 digit PIN'}
-                        className="flex-1 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="submit"
-                        disabled={savingPin}
-                        className="px-3.5 py-2 rounded-xl bg-stone-900 text-white text-xs font-bold disabled:opacity-50"
-                      >
-                        {savingPin
-                          ? isAr
-                            ? 'حفظ...'
-                            : 'Saving...'
-                          : isAr
-                            ? 'تحديث الرمز'
-                            : 'Update PIN'}
-                      </button>
-                    </form>
-                  </div>
-
-                  {/* Monthly Overview & Subscription */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="p-3.5 rounded-2xl border border-stone-200 bg-white">
-                      <div className="text-[11px] text-stone-500">
-                        {isAr ? 'طلبات واتساب هذا الشهر' : 'Monthly WhatsApp Orders'}
-                      </div>
-                      <div className="text-xl font-bold text-stone-900 mt-0.5">
-                        {monthStats.count}
-                      </div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl border border-stone-200 bg-white">
-                      <div className="text-[11px] text-stone-500">
-                        {isAr ? 'القيمة التقديرية (ر.س)' : 'Estimated Value (SAR)'}
-                      </div>
-                      <div className="text-xl font-bold text-emerald-900 mt-0.5">
-                        {monthStats.totalSar.toLocaleString()}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 rounded-2xl border border-stone-200 bg-white flex items-center justify-between gap-2 text-xs">
-                    <div>
-                      <span className="text-stone-500">
-                        {isAr ? 'حالة الاشتراك: ' : 'Plan Status: '}
-                      </span>
-                      <span className="font-bold text-emerald-800">{shop.status}</span>
-                      {shop.paid_until && (
-                        <span className="text-stone-400 ms-2">
-                          ({new Date(shop.paid_until).toLocaleDateString(isAr ? 'ar-SA' : 'en-US')})
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 hover:bg-rose-50 hover:text-rose-700 font-bold flex items-center gap-1.5 transition-colors"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'خروج' : 'Sign Out'}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </CalmCanvasDock>
+      )}
+
+      {/* UNSAVED DRAFT GUARD MODAL WHEN LEAVING EDITOR */}
+      {pendingNavView && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPendingNavView(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-3xl bg-white border border-stone-200 p-5 shadow-2xl space-y-4"
+          >
+            <div className="space-y-1">
+              <h3 className="font-bold text-base text-stone-900">
+                {isAr ? 'المغادرة بدون نشر؟' : 'Leave without publishing?'}
+              </h3>
+              <p className="text-xs text-stone-500">
+                {isAr
+                  ? 'لديك تعديلات غير منشورة في مظهر المتجر. ماذا تود أن تفعل؟'
+                  : 'You have unpublished storefront changes. What would you like to do?'}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={async () => {
+                  const target = pendingNavView;
+                  const ok = await handlePublish();
+                  if (ok) {
+                    setPendingNavView(null);
+                    navigateToView(target);
+                  }
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {publishing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{isAr ? 'نشر والمغادرة' : 'Publish & Leave'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingNavView;
+                  discardDraft();
+                  setPendingNavView(null);
+                  navigateToView(target);
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
+              >
+                {isAr ? 'تجاهل التعديلات والمغادرة' : 'Discard & Leave'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingNavView(null)}
+                className="w-full min-h-[44px] rounded-xl bg-stone-100 text-stone-700 text-xs font-bold"
+              >
+                {isAr ? 'البقاء في المحرر' : 'Stay'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* WHATSAPP ORDER PREVIEW MODAL */}
@@ -1986,6 +1821,9 @@ export default function OwnerPage() {
         messageText={waPreviewMessage}
         phoneNumber={draft.whatsapp_number}
         shopName={isAr ? draft.name_ar || shop.name_ar : draft.name_en || draft.name_ar || shop.name_ar}
+        onEditWhatsApp={
+          waShowSettingsBtn ? () => requestNavigateView('settings') : undefined
+        }
         lang={lang}
       />
     </div>
