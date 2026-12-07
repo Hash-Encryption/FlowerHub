@@ -472,6 +472,23 @@ export default function OwnerOverviewHub({
             </div>
           )}
         </section>
+
+        {/* Support Footer */}
+        <div className="text-center pt-1">
+          <a
+            href="https://wa.me/966565114955"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900 transition-colors"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>
+              {isAr
+                ? 'تحتاج مساعدة؟ تواصل مع الدعم الفني (0565114955)'
+                : 'Need help? Contact Support (0565114955)'}
+            </span>
+          </a>
+        </div>
       </main>
     </div>
   );

@@ -745,26 +745,42 @@ export default function OwnerSettingsView({
             </div>
           </div>
 
-          <div className="pt-2 flex items-center justify-between text-xs border-t border-stone-100">
-            <div>
-              <span className="text-stone-500">
-                {isAr ? 'حالة الاشتراك: ' : 'Subscription: '}
-              </span>
-              <span className="font-bold text-emerald-800">{shop.status}</span>
-              {shop.paid_until && (
-                <span className="text-stone-400 ms-2">
-                  ({new Date(shop.paid_until).toLocaleDateString(isAr ? 'ar-SA' : 'en-US')})
+          <div className="pt-3 space-y-2.5 border-t border-stone-100">
+            <div className="flex items-center justify-between text-xs">
+              <div>
+                <span className="text-stone-500">
+                  {isAr ? 'حالة الاشتراك: ' : 'Subscription: '}
                 </span>
-              )}
+                <span className="font-bold text-emerald-800">{shop.status}</span>
+                {shop.paid_until && (
+                  <span className="text-stone-400 ms-2">
+                    ({new Date(shop.paid_until).toLocaleDateString(isAr ? 'ar-SA' : 'en-US')})
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 hover:bg-rose-50 hover:text-rose-700 font-bold flex items-center gap-1.5"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={onLogout}
-              className="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 hover:bg-rose-50 hover:text-rose-700 font-bold flex items-center gap-1.5"
+
+            <a
+              href="https://wa.me/966565114955"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[42px] px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>
-            </button>
+              <MessageCircle className="w-4 h-4" />
+              <span>
+                {isAr
+                  ? 'التواصل مع الدعم الفني (0565114955)'
+                  : 'Contact Support (0565114955)'}
+              </span>
+            </a>
           </div>
         </section>
       </main>
