@@ -4,6 +4,7 @@ import confetti from 'canvas-confetti';
 import { Loader2, PauseCircle, Globe } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { loadThemeFonts } from '../lib/fonts';
+import { useLang } from '../lib/i18n';
 import { THEME_TOKENS } from '../data/mockData';
 import { generateWhatsAppMessage } from '../utils/translations';
 import ShopHeader from '../components/ShopHeader';
@@ -21,8 +22,7 @@ const FALLBACK_IMG =
 
 export default function StorefrontPage() {
   const { slug } = useParams();
-  const [lang, setLang] = useState('ar');
-  const isAr = lang === 'ar';
+  const { lang, isAr, toggleLang } = useLang();
 
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -110,15 +110,19 @@ export default function StorefrontPage() {
     return {
       shopNameAr: shop.name_ar,
       shopNameEn: shop.name_en || shop.name_ar,
-      taglineAr: shop.city ? `تنسيق أزهار طبيعية فاخرة • ${shop.city}` : 'تنسيق أزهار طبيعية فاخرة',
-      taglineEn: shop.city ? `Luxury artisanal blooms • ${shop.city}` : 'Luxury artisanal blooms',
-      phone: (shop.whatsapp || shop.whatsapp_number || shop.phone || '').replace(/\D/g, ''),
+      taglineAr: shop.tagline_ar || '',
+      taglineEn: shop.tagline_en || '',
+      phone: (shop.whatsapp_number || shop.whatsapp || shop.phone || '').replace(/\D/g, ''),
       status: shop.is_paused ? 'busy_60m' : 'open_20m',
       theme: shop.theme || 'botanical',
       heroStyle: shop.hero_style || 'qlub',
-      specialsStyle: shop.specials_style || 'marquee',
+      specialsStyle: shop.motion_style || shop.specials_style || 'marquee',
       logoUrl: shop.logo_url || '',
       city: shop.city || '',
+      deliveryNote: shop.delivery_note || '',
+      prepTimeText: shop.prep_time_text || '',
+      mapsUrl: shop.maps_url || '',
+      instagramUrl: shop.instagram_url || '',
     };
   }, [shop]);
 
@@ -308,7 +312,7 @@ export default function StorefrontPage() {
       >
         {/* Subtle Language Switch */}
         <button
-          onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+          onClick={toggleLang}
           className={`absolute top-3 end-3 z-30 px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 border backdrop-blur-md ${
             themeTokens.isDark
               ? 'bg-black/50 text-white border-white/20'
@@ -374,7 +378,25 @@ export default function StorefrontPage() {
         />
 
         <main className="px-4 py-3 flex-1">
-          {filteredProducts.length === 0 ? (
+          {products.length === 0 ? (
+            <div className={`py-14 text-center rounded-2xl border p-6 my-4 space-y-3 ${themeTokens.cardBg}`}>
+              <p className={`text-sm font-semibold ${themeTokens.textMain}`}>
+                {isAr
+                  ? 'يتم تحديث الباقات حالياً — يمكنك الطلب مباشرة عبر واتساب'
+                  : 'Catalog is being updated — order directly on WhatsApp'}
+              </p>
+              {shopConfig.phone && (
+                <a
+                  href={`https://wa.me/${shopConfig.phone}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold ${themeTokens.primary}`}
+                >
+                  <span>{isAr ? 'اطلب عبر واتساب' : 'Order on WhatsApp'}</span>
+                </a>
+              )}
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className={`py-16 text-center rounded-2xl border p-6 my-4 ${themeTokens.cardBg}`}>
               <p className={`text-sm font-medium ${themeTokens.textMuted}`}>
                 {isAr ? 'لا توجد باقات مطابقة حالياً.' : 'No bouquets match this filter.'}
@@ -412,9 +434,11 @@ export default function StorefrontPage() {
             <div className={`font-serif font-bold text-sm ${themeTokens.textMain}`}>
               {isAr ? shopConfig.shopNameAr : shopConfig.shopNameEn}
             </div>
-            <p className={`text-xs ${themeTokens.textMuted}`}>
-              {isAr ? shopConfig.taglineAr : shopConfig.taglineEn}
-            </p>
+            {(isAr ? shopConfig.taglineAr : shopConfig.taglineEn || shopConfig.taglineAr) && (
+              <p className={`text-xs ${themeTokens.textMuted}`}>
+                {isAr ? shopConfig.taglineAr : shopConfig.taglineEn || shopConfig.taglineAr}
+              </p>
+            )}
           </footer>
         </main>
       </div>

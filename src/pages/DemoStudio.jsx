@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { loadThemeFonts } from '../lib/fonts';
+import { useLang } from '../lib/i18n';
 import confetti from 'canvas-confetti';
 import {
   THEME_TOKENS,
@@ -27,8 +28,7 @@ import { Sliders, Store, ArrowLeft, ArrowRight } from 'lucide-react';
 
 export default function DemoStudio() {
   // Language & RTL State
-  const [lang, setLang] = useState('ar');
-  const isAr = lang === 'ar';
+  const { lang, isAr, setLang } = useLang();
 
   // Multi-Tenant Shop Config & Theme State (Lifted Shared State)
   const [shopConfig, setShopConfig] = useState(INITIAL_SHOP_CONFIG);
@@ -294,6 +294,7 @@ Hello ${shopConfig.shopNameEn} team! I saw this arrangement in your portfolio an
         lang={lang}
         shopConfig={shopConfig}
         themeTokens={themeTokens}
+        isDemo={true}
       />
 
       {/* Floward-Style Circular Occasion Stories */}

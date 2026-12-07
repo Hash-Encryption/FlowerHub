@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2, Sparkles } from 'lucide-react';
 import { supabase, getCurrentUserAndProfile } from '../lib/supabase';
+import { useLang, LangToggle } from '../lib/i18n';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextUrl = searchParams.get('next');
+  const { isAr } = useLang();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,17 +46,25 @@ export default function LoginPage() {
       if (myShop?.slug) {
         navigate(`/${myShop.slug}/owner`, { replace: true });
       } else {
-        setInfo('تم تسجيل الدخول، ولكن لا يوجد متجر مرتبط بحسابك حالياً. تواصل مع الإدارة.');
+        setInfo(
+          isAr
+            ? 'تم تسجيل الدخول، ولكن لا يوجد متجر مرتبط بحسابك حالياً. تواصل مع الإدارة.'
+            : 'Signed in, but no store is linked to your account yet. Contact support.'
+        );
       }
     } catch (err) {
-      setError(err.message || 'Authentication failed');
+      setError(err.message || (isAr ? 'فشل تسجيل الدخول' : 'Authentication failed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-4 relative">
+      <div className="absolute top-4 end-4">
+        <LangToggle />
+      </div>
+
       <form
         onSubmit={handleSubmit}
         className="w-full max-w-sm bg-white rounded-3xl border border-stone-200 p-6 shadow-xl space-y-4"
@@ -63,8 +73,12 @@ export default function LoginPage() {
           <div className="w-11 h-11 rounded-2xl bg-emerald-950 text-white mx-auto flex items-center justify-center">
             <Sparkles className="w-5 h-5" />
           </div>
-          <h1 className="font-bold text-lg text-stone-900">تسجيل الدخول • FlowerHub</h1>
-          <p className="text-xs text-stone-500">دخول أصحاب المتاجر وإدارة المنصة</p>
+          <h1 className="font-bold text-lg text-stone-900">
+            {isAr ? 'تسجيل الدخول • FlowerHub' : 'Sign In • FlowerHub'}
+          </h1>
+          <p className="text-xs text-stone-500">
+            {isAr ? 'دخول أصحاب المتاجر وإدارة المنصة' : 'Shop owners & platform admin portal'}
+          </p>
         </div>
 
         {error && (
@@ -80,7 +94,9 @@ export default function LoginPage() {
 
         <div className="space-y-3">
           <div>
-            <label className="text-xs font-bold text-stone-700 block mb-1">البريد الإلكتروني</label>
+            <label className="text-xs font-bold text-stone-700 block mb-1">
+              {isAr ? 'البريد الإلكتروني' : 'Email Address'}
+            </label>
             <input
               type="email"
               required
@@ -91,7 +107,9 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-stone-700 block mb-1">كلمة المرور</label>
+            <label className="text-xs font-bold text-stone-700 block mb-1">
+              {isAr ? 'كلمة المرور' : 'Password'}
+            </label>
             <input
               type="password"
               required
@@ -110,7 +128,7 @@ export default function LoginPage() {
           className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
         >
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>دخول</span>
+          <span>{isAr ? 'دخول' : 'Sign In'}</span>
         </button>
       </form>
     </div>

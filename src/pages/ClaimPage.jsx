@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Loader2, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLang, LangToggle } from '../lib/i18n';
 
 export default function ClaimPage() {
   const { token } = useParams();
   const navigate = useNavigate();
+  const { isAr } = useLang();
 
   const [user, setUser] = useState(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -27,10 +29,16 @@ export default function ClaimPage() {
       if (err) throw err;
 
       const slug = data?.slug || (typeof data === 'string' ? data : null);
-      if (!slug) throw new Error('تعذر استلام المتجر، تأكد من صلاحية الرابط.');
+      if (!slug) {
+        throw new Error(
+          isAr
+            ? 'تعذر استلام المتجر، تأكد من صلاحية الرابط.'
+            : 'Could not claim store. Please verify your link.'
+        );
+      }
       navigate(`/${slug}/owner`, { replace: true });
     } catch (err) {
-      setError(err.message || 'فشل تفعيل المتجر');
+      setError(err.message || (isAr ? 'فشل تفعيل المتجر' : 'Failed to claim store'));
       setBusy(false);
     }
   };
@@ -66,17 +74,27 @@ export default function ClaimPage() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-4 relative">
+      <div className="absolute top-4 end-4">
+        <LangToggle />
+      </div>
+
       <div className="w-full max-w-sm bg-white rounded-3xl border border-stone-200 p-6 shadow-xl space-y-4">
         <div className="text-center space-y-1">
           <div className="w-11 h-11 rounded-2xl bg-emerald-950 text-white mx-auto flex items-center justify-center">
             <Sparkles className="w-5 h-5" />
           </div>
-          <h1 className="font-bold text-lg text-stone-900">استلام متجرك في FlowerHub</h1>
+          <h1 className="font-bold text-lg text-stone-900">
+            {isAr ? 'استلام متجرك في FlowerHub' : 'Claim Your FlowerHub Store'}
+          </h1>
           <p className="text-xs text-stone-500">
             {user
-              ? `مسجل باسم ${user.email}`
-              : 'سجل الدخول بالبيانات التي أرسلها لك فريق FlowerHub لربط المتجر بحسابك'}
+              ? isAr
+                ? `مسجل باسم ${user.email}`
+                : `Signed in as ${user.email}`
+              : isAr
+                ? 'سجل الدخول بالبيانات التي أرسلها لك فريق FlowerHub لربط المتجر بحسابك'
+                : 'Sign in with the credentials provided by FlowerHub to link this store'}
           </p>
         </div>
 
@@ -93,7 +111,7 @@ export default function ClaimPage() {
             className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>تفعيل واستلام المتجر الآن</span>
+            <span>{isAr ? 'تفعيل واستلام المتجر الآن' : 'Claim & Activate Store'}</span>
           </button>
         ) : (
           <form onSubmit={handleLogin} className="space-y-3">
@@ -102,7 +120,7 @@ export default function ClaimPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="البريد الإلكتروني"
+              placeholder={isAr ? 'البريد الإلكتروني' : 'Email Address'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
             />
             <input
@@ -111,7 +129,7 @@ export default function ClaimPage() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="كلمة المرور"
+              placeholder={isAr ? 'كلمة المرور' : 'Password'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
             />
             <button
@@ -120,7 +138,7 @@ export default function ClaimPage() {
               className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>دخول واستلام المتجر</span>
+              <span>{isAr ? 'دخول واستلام المتجر' : 'Sign In & Claim Store'}</span>
             </button>
           </form>
         )}

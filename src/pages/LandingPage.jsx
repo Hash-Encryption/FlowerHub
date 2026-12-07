@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   Sparkles,
   MessageCircle,
-  Globe,
   Sliders,
   Shield,
   Send,
@@ -14,10 +13,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { loadThemeFonts } from '../lib/fonts';
+import { useLang, LangToggle } from '../lib/i18n';
 
 export default function LandingPage() {
-  const [lang, setLang] = useState('ar');
-  const isAr = lang === 'ar';
+  const { lang, isAr } = useLang();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const [form, setForm] = useState({
@@ -32,8 +31,6 @@ export default function LandingPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    document.documentElement.setAttribute('dir', isAr ? 'rtl' : 'ltr');
-    document.documentElement.setAttribute('lang', lang);
     loadThemeFonts('botanical');
     document.title = isAr
       ? 'FlowerHub • متجر باقات جاهز للطلب عبر واتساب'
@@ -83,13 +80,7 @@ export default function LandingPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
-            className="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs font-bold flex items-center gap-1.5 hover:bg-stone-50"
-          >
-            <Globe className="w-3.5 h-3.5" />
-            <span>{isAr ? 'EN' : 'عربي'}</span>
-          </button>
+          <LangToggle />
           <Link
             to="/login"
             className="px-3.5 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold hover:bg-emerald-900"
@@ -133,11 +124,10 @@ export default function LandingPage() {
             </Link>
 
             <Link
-              to="/admin"
-              className="px-4 py-3 rounded-2xl bg-stone-50 text-stone-700 border border-stone-200 text-xs font-bold flex items-center gap-1.5 hover:bg-stone-100"
+              to="/login"
+              className="px-5 py-3 rounded-2xl bg-stone-50 text-stone-800 border border-stone-200 text-sm font-bold hover:bg-stone-100"
             >
-              <Shield className="w-3.5 h-3.5" />
-              <span>{isAr ? 'إدارة المنصة' : 'Admin'}</span>
+              {isAr ? 'دخول المالك' : 'Owner Login'}
             </Link>
           </div>
         </section>
@@ -232,6 +222,14 @@ export default function LandingPage() {
           )}
         </section>
       </main>
+
+      <footer className="w-full max-w-4xl mx-auto px-5 py-5 flex items-center justify-between text-[11px] text-stone-400 border-t border-stone-200/70">
+        <span>FlowerHub</span>
+        <Link to="/admin" className="hover:text-stone-700 flex items-center gap-1">
+          <Shield className="w-3 h-3" />
+          <span>{isAr ? 'إدارة المنصة' : 'Admin'}</span>
+        </Link>
+      </footer>
     </div>
   );
 }

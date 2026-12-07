@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Lock, LogOut, Store, Loader2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useLang, LangToggle } from '../lib/i18n';
 import MenuManager from '../components/MenuManager';
 
 export default function CashierPage() {
   const { slug } = useParams();
+  const { lang, isAr } = useLang();
   const storageKey = `fh_cashier_pin_${slug}`;
 
   const [pinInput, setPinInput] = useState('');
@@ -26,14 +28,14 @@ export default function CashierPage() {
       if (!data?.ok) {
         sessionStorage.removeItem(storageKey);
         setVerifiedPin('');
-        setError('رمز الكاشير غير صحيح / Invalid PIN');
+        setError(isAr ? 'رمز الكاشير غير صحيح' : 'Invalid cashier PIN');
         return;
       }
       sessionStorage.setItem(storageKey, pinToTry);
       setVerifiedPin(pinToTry);
       setShopInfo(data);
     } catch (err) {
-      setError(err.message || 'Verification failed');
+      setError(err.message || (isAr ? 'تعذر التحقق من الرمز' : 'Verification failed'));
     } finally {
       setChecking(false);
     }
@@ -69,7 +71,11 @@ export default function CashierPage() {
 
   if (!verifiedPin || !shopInfo) {
     return (
-      <div dir="rtl" className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-4">
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-4 relative">
+        <div className="absolute top-4 end-4">
+          <LangToggle />
+        </div>
+
         <form
           onSubmit={handleSubmit}
           className="w-full max-w-sm bg-white rounded-3xl border border-stone-200 p-6 shadow-xl space-y-4 text-center"
@@ -78,9 +84,12 @@ export default function CashierPage() {
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-bold text-lg text-stone-900">بوابة الكاشير والطاقم</h1>
+            <h1 className="font-bold text-lg text-stone-900">
+              {isAr ? 'بوابة الكاشير والطاقم' : 'Cashier & Staff Portal'}
+            </h1>
             <p className="text-xs text-stone-500 mt-1">
-              أدخل رمز الدخول السريع لإدارة باقات <span className="font-bold">{slug}</span>
+              {isAr ? 'أدخل رمز الدخول السريع لإدارة باقات' : 'Enter staff PIN to manage'}{' '}
+              <span className="font-bold">{slug}</span>
             </p>
           </div>
 
@@ -105,7 +114,7 @@ export default function CashierPage() {
             disabled={checking}
             className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm hover:bg-emerald-900 disabled:opacity-50"
           >
-            {checking ? 'جاري التحقق...' : 'دخول'}
+            {checking ? (isAr ? 'جاري التحقق...' : 'Verifying...') : isAr ? 'دخول' : 'Enter'}
           </button>
         </form>
       </div>
@@ -113,28 +122,32 @@ export default function CashierPage() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#FAF8F5]">
+    <div className="min-h-screen bg-[#FAF8F5]">
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200 px-4 py-3">
         <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
           <div>
             <h1 className="font-bold text-sm text-stone-900">
-              {shopInfo.name_ar || slug} • إدارة المنيو
+              {isAr ? shopInfo.name_ar || slug : shopInfo.name_en || shopInfo.name_ar || slug} •{' '}
+              {isAr ? 'إدارة المنيو' : 'Menu Manager'}
             </h1>
-            <span className="text-[11px] text-emerald-700 font-semibold">وضع الكاشير السريع</span>
+            <span className="text-[11px] text-emerald-700 font-semibold">
+              {isAr ? 'وضع الكاشير السريع' : 'Fast Cashier Mode'}
+            </span>
           </div>
           <div className="flex items-center gap-2">
+            <LangToggle />
             <Link
               to={`/${slug}`}
               target="_blank"
               className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1"
             >
               <Store className="w-3.5 h-3.5" />
-              <span>المتجر</span>
+              <span>{isAr ? 'المتجر' : 'Store'}</span>
             </Link>
             <button
               onClick={handleLogout}
               className="p-2 rounded-xl bg-stone-100 text-stone-600 hover:bg-rose-50 hover:text-rose-600"
-              title="تسجيل الخروج"
+              title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -148,7 +161,7 @@ export default function CashierPage() {
           slug={slug}
           pin={verifiedPin}
           shopId={shopInfo.shop_id}
-          lang="ar"
+          lang={lang}
         />
       </main>
     </div>

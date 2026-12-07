@@ -14,6 +14,7 @@ import {
   Store,
 } from 'lucide-react';
 import { supabase, getCurrentUserAndProfile } from '../lib/supabase';
+import { useLang, LangToggle } from '../lib/i18n';
 
 const STATUS_OPTIONS = ['demo', 'trial', 'active', 'past_due', 'suspended'];
 
@@ -26,36 +27,35 @@ const STARTER_BOUQUETS = [
 
 export default function AdminPage() {
   const navigate = useNavigate();
+  const { isAr } = useLang();
+
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [debugAuth, setDebugAuth] = useState(null);
-  const [adminTab, setAdminTab] = useState('shops'); // 'shops' | 'requests'
+  const [adminTab, setAdminTab] = useState('shops');
   const [shops, setShops] = useState([]);
   const [requests, setRequests] = useState([]);
   const [requestsMissingTable, setRequestsMissingTable] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [copiedId, setCopiedId] = useState('');
 
-  // Create demo shop modal
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [seedStarter, setSeedStarter] = useState(true);
+  const [seedStarter, setSeedStarter] = useState(false);
   const [newShop, setNewShop] = useState({
     name_ar: '',
     name_en: '',
     slug: '',
-    city: 'الرياض',
+    city: '',
     whatsapp: '',
     theme: 'botanical',
   });
 
-  // Assign Owner modal
   const [assignShop, setAssignShop] = useState(null);
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerPass, setOwnerPass] = useState('');
   const [assigning, setAssigning] = useState(false);
 
-  // Inline billing edits
   const [edits, setEdits] = useState({});
   const [savingId, setSavingId] = useState('');
 
@@ -116,7 +116,7 @@ export default function AdminPage() {
         name_ar: newShop.name_ar.trim(),
         name_en: newShop.name_en.trim() || newShop.name_ar.trim(),
         slug: cleanSlug,
-        city: newShop.city.trim(),
+        city: newShop.city.trim() || null,
         theme: newShop.theme,
         status: 'demo',
       };
@@ -124,8 +124,8 @@ export default function AdminPage() {
       let created = null;
       let error = null;
 
-      for (const col of ['whatsapp', 'whatsapp_number', 'phone', null]) {
-        const payload = col ? { ...basePayload, [col]: phoneVal } : basePayload;
+      for (const col of ['whatsapp_number', 'whatsapp', 'phone', null]) {
+        const payload = col ? { ...basePayload, [col]: phoneVal || null } : basePayload;
         const res = await supabase.from('shops').insert(payload).select().single();
         created = res.data;
         error = res.error;
@@ -155,7 +155,7 @@ export default function AdminPage() {
       }
 
       setCreateOpen(false);
-      setNewShop({ name_ar: '', name_en: '', slug: '', city: 'الرياض', whatsapp: '', theme: 'botanical' });
+      setNewShop({ name_ar: '', name_en: '', slug: '', city: '', whatsapp: '', theme: 'botanical' });
       await loadShops();
     } catch (err) {
       alert(err.message);
@@ -190,7 +190,7 @@ export default function AdminPage() {
       setOwnerEmail('');
       setOwnerPass('');
       await loadShops();
-      alert('تم إنشاء حساب المالك وربطه بالمتجر بنجاح');
+      alert(isAr ? 'تم إنشاء حساب المالك وربطه بالمتجر بنجاح' : 'Owner account created & linked');
     } catch (err) {
       alert(err.message);
     } finally {
@@ -235,10 +235,15 @@ export default function AdminPage() {
 
   if (!authorized) {
     return (
-      <div dir="rtl" className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6 text-center">
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center p-6 text-center relative">
+        <div className="absolute top-4 end-4">
+          <LangToggle />
+        </div>
         <div className="max-w-sm bg-white rounded-3xl border border-stone-200 p-6 space-y-3">
           <ShieldAlert className="w-8 h-8 text-rose-600 mx-auto" />
-          <h1 className="font-bold text-base text-stone-900">صلاحية Super Admin مطلوبة</h1>
+          <h1 className="font-bold text-base text-stone-900">
+            {isAr ? 'صلاحية Super Admin مطلوبة' : 'Super Admin Access Required'}
+          </h1>
           {debugAuth && (
             <div className="text-[11px] text-stone-500 bg-stone-50 rounded-xl p-2.5 text-left font-mono break-all space-y-0.5" dir="ltr">
               <div>email: {debugAuth.email}</div>
@@ -249,7 +254,7 @@ export default function AdminPage() {
           )}
           <div className="flex gap-2 justify-center">
             <Link to="/login" className="px-4 py-2 rounded-xl bg-emerald-950 text-white text-xs font-bold">
-              تسجيل الدخول
+              {isAr ? 'تسجيل الدخول' : 'Sign In'}
             </Link>
             <button
               onClick={async () => {
@@ -258,7 +263,7 @@ export default function AdminPage() {
               }}
               className="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold"
             >
-              تسجيل الخروج
+              {isAr ? 'تسجيل الخروج' : 'Sign Out'}
             </button>
           </div>
         </div>
@@ -269,22 +274,27 @@ export default function AdminPage() {
   const visibleShops = statusFilter === 'all' ? shops : shops.filter((s) => s.status === statusFilter);
 
   return (
-    <div dir="rtl" className="min-h-screen bg-[#FAF8F5]">
+    <div className="min-h-screen bg-[#FAF8F5]">
       <header className="sticky top-0 z-30 bg-white border-b border-stone-200 px-4 py-3">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div>
-            <h1 className="font-bold text-base text-stone-900">إدارة منصة FlowerHub</h1>
+            <h1 className="font-bold text-base text-stone-900">
+              {isAr ? 'إدارة منصة FlowerHub' : 'FlowerHub Platform Admin'}
+            </h1>
             <span className="text-xs text-stone-500">
-              {shops.length} متجر • {requests.length} طلب جديد
+              {isAr
+                ? `${shops.length} متجر • ${requests.length} طلب جديد`
+                : `${shops.length} shops • ${requests.length} requests`}
             </span>
           </div>
           <div className="flex items-center gap-2">
+            <LangToggle />
             <button
               onClick={() => setCreateOpen(true)}
               className="px-3.5 py-2 rounded-xl bg-emerald-950 text-white text-xs font-bold flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>إنشاء متجر Demo</span>
+              <span>{isAr ? 'إنشاء متجر Demo' : 'Create Demo Shop'}</span>
             </button>
             <button
               onClick={async () => {
@@ -292,13 +302,13 @@ export default function AdminPage() {
                 navigate('/login');
               }}
               className="p-2 rounded-xl bg-stone-100 text-stone-600"
+              title={isAr ? 'تسجيل الخروج' : 'Sign Out'}
             >
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Main Admin Tabs */}
         <div className="max-w-4xl mx-auto mt-3 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex gap-1.5">
             <button
@@ -310,7 +320,7 @@ export default function AdminPage() {
               }`}
             >
               <Store className="w-3.5 h-3.5" />
-              <span>المتاجر ({shops.length})</span>
+              <span>{isAr ? `المتاجر (${shops.length})` : `Shops (${shops.length})`}</span>
             </button>
             <button
               onClick={() => setAdminTab('requests')}
@@ -321,7 +331,9 @@ export default function AdminPage() {
               }`}
             >
               <Inbox className="w-3.5 h-3.5" />
-              <span>طلبات الانضمام ({requests.length})</span>
+              <span>
+                {isAr ? `طلبات الانضمام (${requests.length})` : `Requests (${requests.length})`}
+              </span>
             </button>
           </div>
 
@@ -349,22 +361,32 @@ export default function AdminPage() {
         {adminTab === 'requests' ? (
           requestsMissingTable ? (
             <div className="bg-white rounded-3xl border border-stone-200 p-6 text-center space-y-2">
-              <p className="text-sm font-bold text-stone-800">جدول lead_requests غير منشأ بعد</p>
-              <p className="text-xs text-stone-500">نفذ استعلام SQL الخاص بإنشاء جدول الطلبات في Supabase لتظهر الطلبات هنا.</p>
+              <p className="text-sm font-bold text-stone-800">
+                {isAr ? 'جدول lead_requests غير منشأ بعد' : 'lead_requests table not created yet'}
+              </p>
+              <p className="text-xs text-stone-500">
+                {isAr
+                  ? 'نفذ استعلام SQL الخاص بإنشاء جدول الطلبات في Supabase لتظهر الطلبات هنا.'
+                  : 'Run the lead_requests SQL migration in Supabase to see incoming requests here.'}
+              </p>
             </div>
           ) : requests.length === 0 ? (
             <div className="bg-white rounded-3xl border border-stone-200 p-8 text-center text-xs text-stone-500">
-              لا توجد طلبات انضمام بعد.
+              {isAr ? 'لا توجد طلبات انضمام بعد.' : 'No requests yet.'}
             </div>
           ) : (
             requests.map((req) => (
-              <div key={req.id} className="bg-white rounded-3xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div
+                key={req.id}
+                className="bg-white rounded-3xl border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3"
+              >
                 <div className="space-y-1">
                   <div className="font-bold text-sm text-stone-900">
                     {req.shop_name} {req.city ? `• ${req.city}` : ''}
                   </div>
                   <div className="text-xs text-stone-600">
-                    واتساب/جوال: <span className="font-mono">{req.phone}</span>
+                    {isAr ? 'واتساب/جوال:' : 'WhatsApp/Phone:'}{' '}
+                    <span className="font-mono">{req.phone}</span>
                     {req.email ? ` • ${req.email}` : ''}
                   </div>
                   {req.notes && <div className="text-xs text-stone-500">{req.notes}</div>}
@@ -376,7 +398,7 @@ export default function AdminPage() {
                         name_ar: req.shop_name || '',
                         name_en: '',
                         slug: '',
-                        city: req.city || 'الرياض',
+                        city: req.city || '',
                         whatsapp: req.phone || '',
                         theme: 'botanical',
                       });
@@ -384,16 +406,16 @@ export default function AdminPage() {
                     }}
                     className="px-3 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold"
                   >
-                    إنشاء متجر له
+                    {isAr ? 'إنشاء متجر له' : 'Create Shop'}
                   </button>
                   <select
                     value={req.status || 'new'}
                     onChange={(e) => handleUpdateRequestStatus(req.id, e.target.value)}
                     className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs bg-white font-bold"
                   >
-                    <option value="new">جديد</option>
-                    <option value="contacted">تم التواصل</option>
-                    <option value="onboarded">تم التفعيل</option>
+                    <option value="new">{isAr ? 'جديد' : 'New'}</option>
+                    <option value="contacted">{isAr ? 'تم التواصل' : 'Contacted'}</option>
+                    <option value="onboarded">{isAr ? 'تم التفعيل' : 'Onboarded'}</option>
                   </select>
                 </div>
               </div>
@@ -409,11 +431,15 @@ export default function AdminPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-bold text-sm text-stone-900">
-                      {shop.name_ar} <span className="text-stone-400 font-mono text-xs">/{shop.slug}</span>
+                      {isAr ? shop.name_ar : shop.name_en || shop.name_ar}{' '}
+                      <span className="text-stone-400 font-mono text-xs">/{shop.slug}</span>
                     </div>
                     <div className="text-xs text-stone-500">
-                      {shop.city || '—'} • {shop.whatsapp || shop.whatsapp_number || shop.phone || 'بدون واتساب'} •{' '}
-                      {shop.owner_id ? '✅ مرتبط بمالك' : '⏳ بدون مالك'}
+                      {shop.city || '—'} •{' '}
+                      {shop.whatsapp_number || shop.whatsapp || shop.phone || (isAr ? 'بدون واتساب' : 'No WhatsApp')} •{' '}
+                      {shop.owner_id
+                        ? isAr ? '✅ مرتبط بمالك' : '✅ Owner linked'
+                        : isAr ? '⏳ بدون مالك' : '⏳ Unclaimed'}
                     </div>
                   </div>
 
@@ -424,13 +450,13 @@ export default function AdminPage() {
                       className="px-2.5 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold flex items-center gap-1"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      <span>المتجر</span>
+                      <span>{isAr ? 'المتجر' : 'Store'}</span>
                     </Link>
                     <Link
                       to={`/${shop.slug}/owner`}
                       className="px-2.5 py-1.5 rounded-xl bg-emerald-950 text-white text-xs font-bold"
                     >
-                      دخول المالك
+                      {isAr ? 'دخول المالك' : 'Owner View'}
                     </Link>
                     <button
                       onClick={() => {
@@ -441,7 +467,7 @@ export default function AdminPage() {
                       className="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 text-xs font-bold flex items-center gap-1"
                     >
                       <UserPlus className="w-3.5 h-3.5" />
-                      <span>تعيين إيميل مالك</span>
+                      <span>{isAr ? 'تعيين إيميل مالك' : 'Assign Owner'}</span>
                     </button>
                     {shop.claim_token && (
                       <button
@@ -452,8 +478,12 @@ export default function AdminPage() {
                         }}
                         className="px-2.5 py-1.5 rounded-xl border border-stone-300 text-xs font-bold flex items-center gap-1"
                       >
-                        {copiedId === shop.id ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>رابط الاستلام</span>
+                        {copiedId === shop.id ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isAr ? 'رابط الاستلام' : 'Claim Link'}</span>
                       </button>
                     )}
                   </div>
@@ -468,7 +498,9 @@ export default function AdminPage() {
                     className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs bg-white font-bold"
                   >
                     {STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st}>{st}</option>
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
                     ))}
                   </select>
 
@@ -476,7 +508,10 @@ export default function AdminPage() {
                     type="date"
                     value={(draft.paid_until ?? shop.paid_until ?? '').slice(0, 10)}
                     onChange={(e) =>
-                      setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, paid_until: e.target.value || null } }))
+                      setEdits((prev) => ({
+                        ...prev,
+                        [shop.id]: { ...draft, paid_until: e.target.value || null },
+                      }))
                     }
                     className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
                   />
@@ -484,9 +519,12 @@ export default function AdminPage() {
                   <input
                     value={draft.billing_notes ?? shop.billing_notes ?? ''}
                     onChange={(e) =>
-                      setEdits((prev) => ({ ...prev, [shop.id]: { ...draft, billing_notes: e.target.value } }))
+                      setEdits((prev) => ({
+                        ...prev,
+                        [shop.id]: { ...draft, billing_notes: e.target.value },
+                      }))
                     }
-                    placeholder="ملاحظات الفوترة"
+                    placeholder={isAr ? 'ملاحظات الفوترة' : 'Billing notes'}
                     className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs"
                   />
 
@@ -495,7 +533,7 @@ export default function AdminPage() {
                     disabled={savingId === shop.id || !edits[shop.id]}
                     className="rounded-xl bg-stone-900 text-white text-xs font-bold py-1.5 disabled:opacity-40"
                   >
-                    {savingId === shop.id ? '...' : 'حفظ الحالة'}
+                    {savingId === shop.id ? '...' : isAr ? 'حفظ الحالة' : 'Save Status'}
                   </button>
                 </div>
               </div>
@@ -512,7 +550,9 @@ export default function AdminPage() {
             className="bg-white w-full max-w-md rounded-3xl p-5 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-stone-900">إنشاء متجر Demo جديد</h3>
+              <h3 className="font-bold text-base text-stone-900">
+                {isAr ? 'إنشاء متجر Demo جديد' : 'Create New Demo Shop'}
+              </h3>
               <button type="button" onClick={() => setCreateOpen(false)} className="p-1.5 rounded-full bg-stone-100">
                 <X className="w-4 h-4" />
               </button>
@@ -522,33 +562,33 @@ export default function AdminPage() {
               required
               value={newShop.name_ar}
               onChange={(e) => setNewShop({ ...newShop, name_ar: e.target.value })}
-              placeholder="اسم المتجر بالعربي *"
+              placeholder={isAr ? 'اسم المتجر بالعربي *' : 'Arabic Shop Name *'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
             />
             <input
               value={newShop.name_en}
               onChange={(e) => setNewShop({ ...newShop, name_en: e.target.value })}
-              placeholder="Shop Name (English)"
+              placeholder={isAr ? 'الاسم بالإنجليزي' : 'English Shop Name'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
             />
             <input
               required
               value={newShop.slug}
               onChange={(e) => setNewShop({ ...newShop, slug: e.target.value })}
-              placeholder="الرابط (slug) مثال: ward-riyadh *"
+              placeholder={isAr ? 'الرابط (slug) مثال: ward-riyadh *' : 'Slug e.g. ward-riyadh *'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono"
             />
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={newShop.city}
                 onChange={(e) => setNewShop({ ...newShop, city: e.target.value })}
-                placeholder="المدينة"
+                placeholder={isAr ? 'المدينة' : 'City'}
                 className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
               />
               <input
                 value={newShop.whatsapp}
                 onChange={(e) => setNewShop({ ...newShop, whatsapp: e.target.value })}
-                placeholder="واتساب 9665..."
+                placeholder={isAr ? 'واتساب 9665...' : 'WhatsApp 9665...'}
                 className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
               />
             </div>
@@ -559,7 +599,11 @@ export default function AdminPage() {
                 checked={seedStarter}
                 onChange={(e) => setSeedStarter(e.target.checked)}
               />
-              <span>إضافة تصنيفات وباقات تجريبية تلقائياً</span>
+              <span>
+                {isAr
+                  ? 'إضافة تصنيفات وباقات تجريبية تلقائياً'
+                  : 'Seed starter categories & bouquets'}
+              </span>
             </label>
 
             <button
@@ -567,7 +611,9 @@ export default function AdminPage() {
               disabled={creating}
               className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm"
             >
-              {creating ? 'جاري الإنشاء...' : 'إنشاء المتجر'}
+              {creating
+                ? isAr ? 'جاري الإنشاء...' : 'Creating...'
+                : isAr ? 'إنشاء المتجر' : 'Create Shop'}
             </button>
           </form>
         </div>
@@ -582,21 +628,23 @@ export default function AdminPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base text-stone-900">
-                تعيين مالك لمتجر: {assignShop.name_ar}
+                {isAr ? `تعيين مالك لمتجر: ${assignShop.name_ar}` : `Assign Owner: ${assignShop.name_en || assignShop.name_ar}`}
               </h3>
               <button type="button" onClick={() => setAssignShop(null)} className="p-1.5 rounded-full bg-stone-100">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-xs text-stone-500">
-              يُنشئ حساباً مفعّلاً فوراً بدون رسالة تأكيد ويربطه بهذا المتجر.
+              {isAr
+                ? 'يُنشئ حساباً مفعّلاً فوراً بدون رسالة تأكيد ويربطه بهذا المتجر.'
+                : 'Creates an immediately confirmed owner account and links it to this shop.'}
             </p>
             <input
               type="email"
               required
               value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
-              placeholder="بريد المالك (owner@shop.com)"
+              placeholder={isAr ? 'بريد المالك (owner@shop.com)' : 'Owner Email (owner@shop.com)'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
             />
             <input
@@ -605,7 +653,7 @@ export default function AdminPage() {
               minLength={6}
               value={ownerPass}
               onChange={(e) => setOwnerPass(e.target.value)}
-              placeholder="كلمة مرور مؤقتة (6 أحرف+)"
+              placeholder={isAr ? 'كلمة مرور مؤقتة (6 أحرف+)' : 'Temporary Password (6+ chars)'}
               className="w-full rounded-xl border border-stone-300 px-3 py-2.5 text-sm"
             />
             <button
@@ -613,7 +661,9 @@ export default function AdminPage() {
               disabled={assigning}
               className="w-full py-3 rounded-2xl bg-emerald-950 text-white font-bold text-sm"
             >
-              {assigning ? 'جاري الإنشاء والربط...' : 'إنشاء الحساب وربط المتجر'}
+              {assigning
+                ? isAr ? 'جاري الإنشاء والربط...' : 'Creating & Linking...'
+                : isAr ? 'إنشاء الحساب وربط المتجر' : 'Create Account & Link Shop'}
             </button>
           </form>
         </div>
