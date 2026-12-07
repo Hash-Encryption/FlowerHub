@@ -229,15 +229,10 @@ export default function MenuManager({
         const { error: err } = await supabase.rpc('cashier_upsert_product', {
           p_slug: slug,
           p_pin: pin,
-          p_id: editingProduct?.id || null,
-          p_category_id: payload.category_id,
-          p_name_ar: payload.name_ar,
-          p_name_en: payload.name_en,
-          p_price: payload.price,
-          p_image_url: payload.image_url,
-          p_is_available: payload.is_available,
-          p_is_ready_now: payload.is_ready_now,
-          p_product_type: payload.product_type,
+          p_product: {
+            id: editingProduct?.id || null,
+            ...payload,
+          },
         });
         if (err) throw err;
       } else if (editingProduct) {
@@ -269,15 +264,17 @@ export default function MenuManager({
         const { error: err } = await supabase.rpc('cashier_upsert_product', {
           p_slug: slug,
           p_pin: pin,
-          p_id: p.id,
-          p_category_id: p.category_id || null,
-          p_name_ar: p.name_ar,
-          p_name_en: p.name_en || p.name_ar,
-          p_price: Number(p.price),
-          p_image_url: p.image_url || null,
-          p_is_available: field === 'is_available' ? nextVal : p.is_available !== false,
-          p_is_ready_now: field === 'is_ready_now' ? nextVal : Boolean(p.is_ready_now),
-          p_product_type: p.product_type || 'bouquet',
+          p_product: {
+            id: p.id,
+            category_id: p.category_id || null,
+            name_ar: p.name_ar,
+            name_en: p.name_en || p.name_ar,
+            price: Number(p.price),
+            image_url: p.image_url || null,
+            is_available: field === 'is_available' ? nextVal : p.is_available !== false,
+            is_ready_now: field === 'is_ready_now' ? nextVal : Boolean(p.is_ready_now),
+            product_type: p.product_type || 'bouquet',
+          },
         });
         if (err) throw err;
       } else {
@@ -352,11 +349,10 @@ export default function MenuManager({
         const { error: err } = await supabase.rpc('cashier_upsert_category', {
           p_slug: slug,
           p_pin: pin,
-          p_id: editingCat?.id || null,
-          p_name_ar: payload.name_ar,
-          p_name_en: payload.name_en,
-          p_sort_order: payload.sort_order,
-          p_is_visible: payload.is_visible,
+          p_cat: {
+            id: editingCat?.id || null,
+            ...payload,
+          },
         });
         if (err) throw err;
       } else if (editingCat) {
@@ -388,11 +384,13 @@ export default function MenuManager({
         const { error: err } = await supabase.rpc('cashier_upsert_category', {
           p_slug: slug,
           p_pin: pin,
-          p_id: c.id,
-          p_name_ar: c.name_ar,
-          p_name_en: c.name_en || c.name_ar,
-          p_sort_order: c.sort_order ?? 0,
-          p_is_visible: next,
+          p_cat: {
+            id: c.id,
+            name_ar: c.name_ar,
+            name_en: c.name_en || c.name_ar,
+            sort_order: c.sort_order ?? 0,
+            is_visible: next,
+          },
         });
         if (err) throw err;
       } else {
@@ -428,11 +426,13 @@ export default function MenuManager({
             ? supabase.rpc('cashier_upsert_category', {
                 p_slug: slug,
                 p_pin: pin,
-                p_id: c.id,
-                p_name_ar: c.name_ar,
-                p_name_en: c.name_en || c.name_ar,
-                p_sort_order: c.sort_order,
-                p_is_visible: c.is_visible !== false,
+                p_cat: {
+                  id: c.id,
+                  name_ar: c.name_ar,
+                  name_en: c.name_en || c.name_ar,
+                  sort_order: c.sort_order,
+                  is_visible: c.is_visible !== false,
+                },
               })
             : supabase.from('categories').update({ sort_order: c.sort_order }).eq('id', c.id)
         )
@@ -449,7 +449,7 @@ export default function MenuManager({
         const { error: err } = await supabase.rpc('cashier_delete_category', {
           p_slug: slug,
           p_pin: pin,
-          p_category_id: id,
+          p_cat_id: id,
         });
         if (err) throw err;
       } else {
