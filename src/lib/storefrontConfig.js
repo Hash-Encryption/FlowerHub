@@ -229,7 +229,7 @@ export function buildBouquetWhatsAppMessage({ bouquet, shopName, lang = 'ar' }) 
   const title = isAr
     ? bouquet?.titleAr || bouquet?.name_ar || ''
     : bouquet?.titleEn || bouquet?.name_en || bouquet?.titleAr || bouquet?.name_ar || '';
-  const price = Number(bouquet?.price || 0);
+  const price = Number(bouquet?.price_sar ?? bouquet?.price ?? 0);
 
   if (isAr) {
     return `السلام عليكم، أرغب بطلب باقة "${title}" (${price} ر.س) من ${shopName || 'المتجر'}.`;

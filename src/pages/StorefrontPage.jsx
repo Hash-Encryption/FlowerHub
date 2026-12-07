@@ -99,7 +99,7 @@ export default function StorefrontPage() {
         : `Hello ${shopName}, I would like to place an order.`;
 
     if (shop.id) {
-      const price = Number(bouquet?.price || 0);
+      const price = Number(bouquet?.price_sar ?? bouquet?.price ?? 0);
       supabase
         .from('order_intents')
         .insert({

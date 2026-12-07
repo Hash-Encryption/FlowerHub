@@ -19,10 +19,10 @@ import { useLang, LangToggle } from '../lib/i18n';
 const STATUS_OPTIONS = ['demo', 'trial', 'active', 'past_due', 'suspended'];
 
 const STARTER_BOUQUETS = [
-  { name_ar: 'باقة جوري مخملية', name_en: 'Velvet Rose Bouquet', price: 240, product_type: 'bouquet', is_ready_now: true },
-  { name_ar: 'فازة أزهار بيضاء ملكية', name_en: 'Royal White Vase', price: 380, product_type: 'vase', is_ready_now: true },
-  { name_ar: 'بوكس هيدرنجيا وردي', name_en: 'Pink Hydrangea Box', price: 290, product_type: 'box', is_ready_now: false },
-  { name_ar: 'باقة التخرج المبهجة', name_en: 'Graduation Joy', price: 195, product_type: 'bouquet', is_ready_now: false },
+  { name_ar: 'باقة جوري مخملية', name_en: 'Velvet Rose Bouquet', price_sar: 240, is_ready_now: true },
+  { name_ar: 'فازة أزهار بيضاء ملكية', name_en: 'Royal White Vase', price_sar: 380, is_ready_now: true },
+  { name_ar: 'بوكس هيدرنجيا وردي', name_en: 'Pink Hydrangea Box', price_sar: 290, is_ready_now: false },
+  { name_ar: 'باقة التخرج المبهجة', name_en: 'Graduation Joy', price_sar: 195, is_ready_now: false },
 ];
 
 export default function AdminPage() {

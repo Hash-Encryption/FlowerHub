@@ -56,8 +56,7 @@ const STARTER_BOUQUETS = [
     name_ar: 'باقة جوري أحمر ملكي',
     name_en: 'Royal Crimson Rose Bouquet',
     description_ar: 'تنسيق فاخر من الجوري الأحمر الطبيعي مع تغليف أنيق',
-    price: 220,
-    product_type: 'bouquet',
+    price_sar: 220,
     image_url:
       'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80',
     is_available: true,
@@ -67,8 +66,7 @@ const STARTER_BOUQUETS = [
     name_ar: 'باقة بيضاء كلاسيكية',
     name_en: 'Classic Ivory Blooms',
     description_ar: 'أزهار بيضاء طبيعية ناعمة مناسبة لجميع المناسبات',
-    price: 185,
-    product_type: 'bouquet',
+    price_sar: 185,
     image_url:
       'https://images.unsplash.com/photo-1561181286-d3fee7d55364?auto=format&fit=crop&w=800&q=80',
     is_available: true,
@@ -78,8 +76,7 @@ const STARTER_BOUQUETS = [
     name_ar: 'تنسيق هيدرنجيا وروز وردي',
     name_en: 'Blush Hydrangea & Roses',
     description_ar: 'توليفة ناعمة من الهيدرنجيا والروز الوردي الطازج',
-    price: 260,
-    product_type: 'vase',
+    price_sar: 260,
     image_url:
       'https://images.unsplash.com/photo-1526047932273-341f2a7631f9?auto=format&fit=crop&w=800&q=80',
     is_available: true,

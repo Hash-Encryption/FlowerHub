@@ -20,13 +20,6 @@ import {
 import { supabase, uploadShopAsset } from '../lib/supabase';
 import { compressToWebP } from '../lib/compressImage';
 
-const PRODUCT_TYPES = [
-  { id: 'bouquet', ar: 'باقة يد', en: 'Hand Bouquet' },
-  { id: 'box', ar: 'بوكس', en: 'Box' },
-  { id: 'vase', ar: 'فازة', en: 'Vase' },
-  { id: 'stand', ar: 'ستاند', en: 'Stand' },
-];
-
 export default function MenuManager({
   mode = 'owner', // 'cashier' | 'owner'
   shopId,
@@ -54,9 +47,8 @@ export default function MenuManager({
     name_ar: '',
     name_en: '',
     description_ar: '',
-    price: '',
+    price_sar: '',
     category_id: '',
-    product_type: 'bouquet',
     image_url: '',
     is_available: true,
     is_ready_now: false,
@@ -197,9 +189,8 @@ export default function MenuManager({
       name_ar: '',
       name_en: '',
       description_ar: '',
-      price: '',
+      price_sar: '',
       category_id: categories[0]?.id || '',
-      product_type: 'bouquet',
       image_url: '',
       is_available: true,
       is_ready_now: false,
@@ -213,9 +204,8 @@ export default function MenuManager({
       name_ar: p.name_ar || '',
       name_en: p.name_en || '',
       description_ar: p.description_ar || '',
-      price: String(p.price ?? ''),
+      price_sar: String(p.price_sar ?? p.price ?? ''),
       category_id: p.category_id || '',
-      product_type: p.product_type || 'bouquet',
       image_url: p.image_url || '',
       is_available: p.is_available !== false,
       is_ready_now: Boolean(p.is_ready_now),
@@ -225,16 +215,15 @@ export default function MenuManager({
 
   const handleSaveProduct = async (e) => {
     e.preventDefault();
-    if (!prodForm.name_ar.trim() || !prodForm.price) return;
+    if (!prodForm.name_ar.trim() || !prodForm.price_sar) return;
     setBusyId('save-prod');
     setError('');
     const payload = {
       name_ar: prodForm.name_ar.trim(),
       name_en: prodForm.name_en.trim() || prodForm.name_ar.trim(),
       description_ar: prodForm.description_ar.trim() || null,
-      price: Number(prodForm.price),
+      price_sar: Number(prodForm.price_sar),
       category_id: prodForm.category_id || null,
-      product_type: prodForm.product_type || 'bouquet',
       image_url: prodForm.image_url || null,
       is_available: prodForm.is_available,
       is_ready_now: prodForm.is_ready_now,
@@ -285,11 +274,10 @@ export default function MenuManager({
             category_id: p.category_id || null,
             name_ar: p.name_ar,
             name_en: p.name_en || p.name_ar,
-            price: Number(p.price),
+            price_sar: Number(p.price_sar ?? p.price ?? 0),
             image_url: p.image_url || null,
             is_available: field === 'is_available' ? nextVal : p.is_available !== false,
             is_ready_now: field === 'is_ready_now' ? nextVal : Boolean(p.is_ready_now),
-            product_type: p.product_type || 'bouquet',
           },
         });
         if (err) throw err;
@@ -628,7 +616,9 @@ export default function MenuManager({
                           {isAr ? p.name_ar : p.name_en || p.name_ar}
                         </h4>
                         <div className="text-xs text-stone-500 flex items-center gap-1.5">
-                          <span className="font-semibold text-stone-800">{p.price} SAR</span>
+                          <span className="font-semibold text-stone-800">
+                            {p.price_sar ?? p.price} {isAr ? 'ر.س' : 'SAR'}
+                          </span>
                           {catName && <span>• {catName}</span>}
                         </div>
                       </div>
@@ -861,8 +851,8 @@ export default function MenuManager({
                   required
                   type="number"
                   min="1"
-                  value={prodForm.price}
-                  onChange={(e) => setProdForm({ ...prodForm, price: e.target.value })}
+                  value={prodForm.price_sar}
+                  onChange={(e) => setProdForm({ ...prodForm, price_sar: e.target.value })}
                   className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -882,28 +872,6 @@ export default function MenuManager({
                     </option>
                   ))}
                 </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-bold text-stone-600 block mb-1">
-                {isAr ? 'الشكل' : 'Format'}
-              </label>
-              <div className="grid grid-cols-4 gap-1.5">
-                {PRODUCT_TYPES.map((pt) => (
-                  <button
-                    key={pt.id}
-                    type="button"
-                    onClick={() => setProdForm({ ...prodForm, product_type: pt.id })}
-                    className={`py-1.5 rounded-xl text-xs font-bold border ${
-                      prodForm.product_type === pt.id
-                        ? 'bg-emerald-950 text-white border-emerald-950'
-                        : 'bg-stone-50 text-stone-700 border-stone-200'
-                    }`}
-                  >
-                    {isAr ? pt.ar : pt.en}
-                  </button>
-                ))}
               </div>
             </div>
 

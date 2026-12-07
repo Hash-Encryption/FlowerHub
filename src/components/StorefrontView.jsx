@@ -113,7 +113,7 @@ export default function StorefrontView({
         titleEn: b.name_en || b.titleEn || b.name_ar || b.titleAr || '',
         descAr: b.description_ar ?? b.descAr ?? '',
         descEn: b.description_en || b.descEn || b.description_ar || b.descAr || '',
-        price: Number(b.price || 0),
+        price: Number(b.price_sar ?? b.price ?? 0),
         image: b.image_url || b.image || FALLBACK_BOUQUET_IMG,
         isReadyNow: Boolean(b.is_ready_now ?? b.isReadyNow),
         isAvailable: b.is_available !== false && !b.isSoldOut,
